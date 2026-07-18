@@ -9,8 +9,8 @@ use std::{fs, process};
 /// # Examples
 ///
 /// ```bash
-/// markplus-oss core document.md
-/// markplus-oss core --pretty document.md
+/// mpc core document.md
+/// mpc core --pretty document.md
 /// ```
 
 #[derive(Args)]

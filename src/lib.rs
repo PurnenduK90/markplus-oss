@@ -3,8 +3,8 @@
 //! **MarkPlus Community Facade Library**
 //!
 //! A single-dependency gateway to the MarkPlus open-source ecosystem.
-//! Re-exports [`markplus_core`] and [`markplus_render`] under the `core` and
-//! `render` modules so downstream crates only need one entry in `Cargo.toml`.
+//! Re-exports [`markplus_core`], [`markplus_render`], and [`markplus_include`] under the `core`,
+//! `render`, and `include` modules so downstream crates only need one entry in `Cargo.toml`.
 //!
 //! ## Quick start
 //!
@@ -34,6 +34,8 @@
 //! |--------|-------|-------------|
 //! | [`core`] | `markplus_core` | Markdown → AST (JSON) compiler |
 //! | [`render`] | `markplus_render` | AST → HTML / Typst source / PDF renderer |
+//! | [`include`] | `markplus_include` | File inclusion processing |
 
 pub use markplus_core as core;
+pub use markplus_include as include;
 pub use markplus_render as render;

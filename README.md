@@ -3,7 +3,7 @@
 Welcome to the open-source community edition of the MarkPlus ecosystem!
 
 This crate serves two primary purposes:
-1. **Command Line Interface**: It provides the `markplus-oss` terminal command, letting you access the MarkPlus open-source tools directly from your shell.
+1. **Command Line Interface**: It provides the `mpc` terminal command, letting you access the MarkPlus open-source tools directly from your shell.
 2. **Facade Library**: It acts as a central hub, re-exporting the underlying MarkPlus crates so developers only need to manage a single dependency in their `Cargo.toml`.
 
 ## Included Components
@@ -19,7 +19,7 @@ This crate serves two primary purposes:
 cargo install markplus
 ```
 
-> The crate name is `markplus`, but the installed executable is `markplus-oss` to avoid collisions with the Pro edition.
+> The crate name is `markplus`, but the installed executable is `mpc` for brevity.
 
 ## CLI Usage
 
@@ -29,10 +29,10 @@ Parses a Markdown file and emits the full MarkPlus AST as JSON to stdout.
 
 ```bash
 # Compact JSON
-markplus-oss core document.md
+mpc core document.md
 
 # Pretty-printed JSON
-markplus-oss core --pretty document.md
+mpc core --pretty document.md
 ```
 
 ### `render` — Render with explicit template
@@ -41,16 +41,16 @@ Parses a Markdown file and renders it to the output format determined by the out
 
 ```bash
 # Render to HTML
-markplus-oss render document.md out.html
+mpc render document.md out.html
 
 # Render to Typst source
-markplus-oss render document.md out.typ
+mpc render document.md out.typ
 
 # Render to PDF
-markplus-oss render document.md out.pdf
+mpc render document.md out.pdf
 
 # Custom template and templates directory
-markplus-oss render document.md out.html \
+mpc render document.md out.html \
   --template custom/report.html.tera \
   --templates-dir ./my-templates
 ```
@@ -67,16 +67,16 @@ The unified command — parses and renders in a single step. The output format i
 | `.pdf` | Compiled PDF |
 
 ```bash
-markplus-oss compile document.md out.json          # AST
-markplus-oss compile document.md out.html          # HTML
-markplus-oss compile document.md out.typ           # Typst source
-markplus-oss compile document.md out.pdf           # PDF
+mpc compile document.md out.json          # AST
+mpc compile document.md out.html          # HTML
+mpc compile document.md out.typ           # Typst source
+mpc compile document.md out.pdf           # PDF
 
 # Pretty-print the JSON output
-markplus-oss compile --pretty document.md out.json
+mpc compile --pretty document.md out.json
 
 # Custom template
-markplus-oss compile document.md out.html --template custom/page.html.tera
+mpc compile document.md out.html --template custom/page.html.tera
 ```
 
 ## Library Usage

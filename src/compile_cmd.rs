@@ -22,11 +22,11 @@ use std::{path::Path, process};
 /// # Examples
 ///
 /// ```bash
-/// markplus-oss compile document.md out.json
-/// markplus-oss compile --pretty document.md out.json
-/// markplus-oss compile document.md out.html
-/// markplus-oss compile document.md out.pdf
-/// markplus-oss compile document.md out.html --template custom/page.html.tera
+/// mpc compile document.md out.json
+/// mpc compile --pretty document.md out.json
+/// mpc compile document.md out.html
+/// mpc compile document.md out.pdf
+/// mpc compile document.md out.html --template custom/page.html.tera
 /// ```
 
 #[derive(Args)]

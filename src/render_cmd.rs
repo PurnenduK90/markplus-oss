@@ -21,9 +21,9 @@ use std::{path::Path, process};
 /// # Examples
 ///
 /// ```bash
-/// markplus-oss render document.md out.html
-/// markplus-oss render document.md out.pdf --template custom/report.typ.tera
-/// markplus-oss render document.md out.html --templates-dir ./my-templates
+/// mpc render document.md out.html
+/// mpc render document.md out.pdf --template custom/report.typ.tera
+/// mpc render document.md out.html --templates-dir ./my-templates
 /// ```
 
 #[derive(Args)]

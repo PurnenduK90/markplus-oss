@@ -12,7 +12,7 @@ use clap::{Parser, Subcommand};
 ///
 /// The community version of everything MarkPlus has to offer.
 #[derive(Parser)]
-#[command(name = "markplus-oss")]
+#[command(name = "mpc")]
 #[command(about = "MarkPlus Community CLI", long_about = None)]
 struct Cli {
     #[command(subcommand)]

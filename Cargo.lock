@@ -1936,16 +1936,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "libyml"
-version = "0.0.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3302702afa434ffa30847a83305f0a69d6abd74293b6554c18ec85c7ef30c980"
-dependencies = [
- "anyhow",
- "version_check",
-]
-
-[[package]]
 name = "linked-hash-map"
 version = "0.5.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2005,23 +1995,35 @@ checksum = "112b39cec0b298b6c1999fee3e31427f74f676e4cb9879ed1a121b43661a4154"
 
 [[package]]
 name = "markplus"
-version = "0.1.1"
+version = "1.2.0"
 dependencies = [
  "clap",
- "markplus_core",
+ "markplus_core 1.2.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "markplus_include",
  "markplus_render",
 ]
 
 [[package]]
 name = "markplus_core"
-version = "1.0.0"
+version = "1.2.0"
 dependencies = [
  "csv",
  "pulldown-cmark",
  "serde",
  "serde_json",
- "serde_yml",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "markplus_core"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "52e29d29a3276deadc0aca1de1740d24d199cb6f0a24ba300855f1857314a9ad"
+dependencies = [
+ "csv",
+ "pulldown-cmark",
+ "serde",
+ "serde_json",
  "wasm-bindgen",
 ]
 
@@ -2029,7 +2031,7 @@ dependencies = [
 name = "markplus_include"
 version = "0.1.0"
 dependencies = [
- "markplus_core",
+ "markplus_core 1.2.0",
  "serde",
  "serde_json",
  "tempfile",
@@ -2044,7 +2046,7 @@ dependencies = [
  "anyhow",
  "getrandom 0.3.4",
  "js-sys",
- "markplus_core",
+ "markplus_core 1.2.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "serde",
  "serde_json",
  "tera",
@@ -3223,21 +3225,6 @@ dependencies = [
  "ryu",
  "serde",
  "unsafe-libyaml",
-]
-
-[[package]]
-name = "serde_yml"
-version = "0.0.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "59e2dd588bf1597a252c3b920e0143eb99b0f76e4e082f4c92ce34fbc9e71ddd"
-dependencies = [
- "indexmap",
- "itoa",
- "libyml",
- "memchr",
- "ryu",
- "serde",
- "version_check",
 ]
 
 [[package]]
