@@ -1,15 +1,14 @@
 //! File-type handlers — dispatch an include to the right parser.
 
 mod code;
-mod csv_handler;
-mod json_handler;
+mod csv;
+mod json;
 mod markdown;
 mod mermaid;
-pub mod tabs;
 
 pub use code::handle_code_include;
-pub use csv_handler::handle_csv_include;
-pub use json_handler::handle_json_include;
+pub use csv::handle_csv_include;
+pub use json::handle_json_include;
 pub use markdown::handle_markdown_include;
 pub use mermaid::handle_mermaid_include;
 
