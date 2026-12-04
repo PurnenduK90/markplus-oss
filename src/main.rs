@@ -1,19 +1,16 @@
-//! MarkPlus CLI Workspace
-//!
-//! This crate provides the main command-line interface for compiling, validating, and rendering
-//! MarkPlus assets.
+//! `mpc`: the MarkPlus Community CLI, built on [`markplus::Pipeline`].
 mod compile_cmd;
 mod core_cmd;
 mod render_cmd;
 
+use std::process::ExitCode;
+
 use clap::{Parser, Subcommand};
+use markplus::{Document, Format, Pipeline, PipelineOptions};
 
 /// MarkPlus Community CLI
-///
-/// The community version of everything MarkPlus has to offer.
 #[derive(Parser)]
-#[command(name = "mpc")]
-#[command(about = "MarkPlus Community CLI", long_about = None)]
+#[command(name = "mpc", version, about = "MarkPlus Community CLI", long_about = None)]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -21,21 +18,71 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Parse a Markdown file and emit its AST as JSON
+    /// Parse a Markdown file and print its AST as JSON
     Core(core_cmd::CoreArgs),
-    /// Render a Markdown file to HTML, Typst source, or PDF
+    /// Render Markdown or AST JSON to HTML, Typst source or PDF
     Render(render_cmd::RenderArgs),
-    /// Parse and render in one step — output format inferred from file extension
-    /// (.json → AST, .html → HTML, .typ → Typst source, .pdf → PDF)
+    /// Parse and write in one step; the format comes from the output extension
+    /// (.json AST, .md canonical Markdown, .html, .typ, .pdf)
     Compile(compile_cmd::CompileArgs),
 }
 
-fn main() {
-    let cli = Cli::parse();
+/// Theme flags shared by `render` and `compile`.
+#[derive(clap::Args)]
+pub struct ThemeArgs {
+    /// Theme for this output (HTML: paper, docs, default; Typst/PDF: simple,
+    /// report, default)
+    #[arg(long)]
+    pub theme: Option<String>,
 
-    match &cli.command {
-        Commands::Core(args) => core_cmd::run(args),
-        Commands::Render(args) => render_cmd::run(args),
-        Commands::Compile(args) => compile_cmd::run(args),
+    /// Extra themes directory (<dir>/<name>/theme.toml)
+    #[arg(long)]
+    pub themes_dir: Option<String>,
+}
+
+impl ThemeArgs {
+    /// A pipeline using `--theme` for `format` (HTML theme for `.html`,
+    /// PDF theme for `.typ` / `.pdf`).
+    pub fn pipeline(&self, format: Format) -> markplus::Result<Pipeline> {
+        let mut options = PipelineOptions::new();
+        if let Some(dir) = &self.themes_dir {
+            options = options.with_themes_dir(dir);
+        }
+        if let Some(theme) = &self.theme {
+            options = match format {
+                Format::Html => options.with_html_theme(theme),
+                Format::Typst | Format::Pdf => options.with_pdf_theme(theme),
+                Format::Json | Format::Markdown => options,
+            };
+        }
+        Pipeline::with_options(options)
+    }
+}
+
+/// Print a document's non-fatal diagnostics to stderr.
+pub fn report_diagnostics(cmd: &str, doc: &Document) {
+    for d in &doc.diagnostics {
+        eprintln!("mpc {cmd}: warning [{}]: {}", d.code, d.message);
+    }
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let (name, result) = match &cli.command {
+        Commands::Core(args) => ("core", core_cmd::run(args)),
+        Commands::Render(args) => ("render", render_cmd::run(args)),
+        Commands::Compile(args) => ("compile", compile_cmd::run(args)),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("mpc {name}: {e}");
+            match e {
+                markplus::Error::Render(markplus::render::RenderError::TypstCompile(_)) => {
+                    ExitCode::from(2)
+                }
+                _ => ExitCode::FAILURE,
+            }
+        }
     }
 }

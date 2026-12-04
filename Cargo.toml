@@ -1,12 +1,11 @@
 [workspace]
-members = ["markplus_include"]
 
 [package]
 name = "markplus"
-version = "1.2.0"
-edition = "2021"
+version = "2.0.0"
+edition = "2024"
 authors = ["Purnendu Kumar <purnendu@kumargaur.com>"]
-description = "MarkPlus Community Edition - facade library and CLI bundling markplus_core and markplus_render"
+description = "MarkPlus Community Edition - facade library (markplus::Pipeline) and mpc CLI bundling markplus_core, markplus_render, markplus_plugins and markplus_themes"
 license = "Apache-2.0"
 repository = "https://github.com/markplus/markplus-oss"
 homepage = "https://github.com/markplus/markplus-oss"
@@ -16,19 +15,25 @@ keywords = ["markdown", "cli", "markplus", "renderer", "ast"]
 categories = ["command-line-utilities", "text-processing", "rendering"]
 
 [features]
-default = ["cli"]
+default = ["cli", "pdf"]
+# The `mpc` binary.
 cli = ["dep:clap"]
+# In-process Typst -> PDF compilation with the embedded fallback fonts
+# (`markplus_themes` `pdf` + `pdf-fonts`).
+pdf = ["markplus_render/pdf", "markplus_themes/pdf", "markplus_themes/pdf-fonts"]
 
 [dependencies]
 clap = { version = "4", features = ["derive"], optional = true }
-markplus_core = "1.2.0" # { path = "../markplus-core" }
-markplus_include = { path = "markplus_include" }
-markplus_render = "0.1.0"
+markplus_core = { version = "2.0.0", path = "../markplus-core" }
+markplus_render = { version = "0.2.0", path = "../markplus-render", default-features = false }
+markplus_plugins = { version = "0.1.0", path = "../markplus-plugins" }
+markplus_themes = { package = "markplus-themes", version = "0.1.0", path = "../markplus-themes", default-features = false }
+serde_json = "1.0"
+
+[dev-dependencies]
+tempfile = "3"
 
 [[bin]]
 name = "mpc"
 path = "src/main.rs"
 required-features = ["cli"]
-
-# [patch.crates-io]
-# markplus_core = { path = "../markplus-core" }

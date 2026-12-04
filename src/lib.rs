@@ -2,40 +2,61 @@
 //!
 //! **MarkPlus Community Facade Library**
 //!
-//! A single-dependency gateway to the MarkPlus open-source ecosystem.
-//! Re-exports [`markplus_core`], [`markplus_render`], and [`markplus_include`] under the `core`,
-//! `render`, and `include` modules so downstream crates only need one entry in `Cargo.toml`.
-//!
-//! ## Quick start
+//! One dependency for the MarkPlus open-source ecosystem: [`Pipeline`] parses
+//! Markdown (or loads AST JSON), runs the default plugins and renders with the
+//! curated themes to AST JSON, canonical Markdown, HTML, Typst or PDF. The
+//! underlying crates are re-exported for everything else.
 //!
 //! ```toml
 //! [dependencies]
-//! markplus = { version = "0.1", default-features = false }
+//! markplus = { version = "2", default-features = false, features = ["pdf"] }
 //! ```
 //!
-//! ```ignore
-//! use markplus::core::parse_document;
-//! use markplus::render::{RenderEngine, RenderError};
+//! ```no_run
+//! use markplus::{Format, Pipeline, PipelineOptions};
 //!
-//! let asset = parse_document("# Hello\n\nWorld.")?;
+//! let pipeline = Pipeline::with_options(
+//!     PipelineOptions::new()
+//!         .with_html_theme("docs")
+//!         .with_pdf_theme("report")
+//!         .with_variable("accent", "#1565c0"),
+//! )?;
 //!
-//! let engine = RenderEngine::builder()
-//!     .with_templates(std::path::Path::new("templates"))
-//!     .build()?;
+//! let doc = pipeline.parse_file("notes.md")?;
+//! for d in &doc.diagnostics {
+//!     eprintln!("{}: {}", d.code, d.message);
+//! }
+//! let html = pipeline.render_html(&doc)?;
+//! let pdf = pipeline.render(&doc, Format::Pdf)?;
 //!
-//! let html = engine.render_html(&asset, "default/article.html.tera")?;
-//! let typ_src = engine.render_typst_string(&asset, "default/article.typ.tera")?;
-//! let pdf_bytes = engine.compile_pdf(&typ_src)?;
+//! // Or in one step, the format chosen by the output extension:
+//! pipeline.compile_file("notes.md", "notes.pdf")?;
+//! # Ok::<(), markplus::Error>(())
 //! ```
 //!
 //! ## Modules
 //!
 //! | Module | Crate | Description |
 //! |--------|-------|-------------|
-//! | [`core`] | `markplus_core` | Markdown → AST (JSON) compiler |
-//! | [`render`] | `markplus_render` | AST → HTML / Typst source / PDF renderer |
-//! | [`include`] | `markplus_include` | File inclusion processing |
+//! | [`core`] | `markplus_core` | Markdown → AST (JSON), canonical Markdown, core plugin API |
+//! | [`render`] | `markplus_render` | AST → HTML / Typst / PDF, render plugin and theme API |
+//! | [`plugins`] | `markplus_plugins` | Daily plugins (callout, tabs, columns, code, toc, inline styles, tooltip, mermaid, include) |
+//! | [`themes`] | `markplus_themes` | HTML themes `paper`, `docs`; PDF themes `simple`, `report`; fallback fonts |
+//!
+//! ## Features
+//!
+//! - `pdf` (default): in-process PDF compilation with the embedded fallback
+//!   fonts, so the PDF themes need no host fonts.
+//! - `cli` (default): the `mpc` binary.
 
 pub use markplus_core as core;
-pub use markplus_include as include;
+pub use markplus_plugins as plugins;
 pub use markplus_render as render;
+pub use markplus_themes as themes;
+
+mod pipeline;
+
+pub use pipeline::{
+    DEFAULT_HTML_THEME, DEFAULT_PDF_THEME, Document, Error, Format, Pipeline, PipelineOptions,
+    Result,
+};

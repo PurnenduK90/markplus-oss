@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-04
+
+### Added
+- `markplus::Pipeline` and `PipelineOptions` (TASK-CLI-01): Markdown or AST JSON in; AST JSON, canonical Markdown, HTML, Typst or PDF out. Runs the `markplus_plugins` defaults (core and render) and registers every `markplus_themes` theme. HTML defaults to `paper`, Typst/PDF to `simple`; theme variables, an extra themes directory, the parse mode and the `include` root are options.
+- `Document` (AST plus diagnostics), `Format` (by file extension), and one `Error` type.
+- Re-exports `markplus::plugins` (`markplus_plugins`) and `markplus::themes` (`markplus_themes`).
+- `pdf` feature (default): PDF output with the embedded fallback fonts.
+
+### Changed
+- Depends on `markplus_core` 2.0 and `markplus_render` 0.2 (MiniJinja themes); edition 2024.
+- `mpc render` / `mpc compile` use themes: `--theme` and `--themes-dir` replace `--template` and `--templates-dir` (the `.tera` templates are gone). `render` also accepts AST JSON input; `compile` also writes canonical Markdown (`.md`). Warnings go to stderr.
+
+### Removed
+- The `markplus_include` crate and the `markplus::include` module: use the `include` plugin in `markplus_plugins` (registered by `Pipeline`).
+
 ## [0.1.1] - 2026-07-16
 
 ### Added

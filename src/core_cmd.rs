@@ -1,48 +1,33 @@
 use clap::Args;
-use markplus_core::parse_document;
-use std::{fs, process};
+use markplus::Pipeline;
 
 /// Arguments for the `core` subcommand.
 ///
-/// Parses a Markdown file and emits the full MarkPlus AST as JSON to stdout.
-///
-/// # Examples
+/// Parses a Markdown file (running the default core plugins) and prints the
+/// MarkPlus AST as JSON to stdout.
 ///
 /// ```bash
 /// mpc core document.md
 /// mpc core --pretty document.md
 /// ```
-
 #[derive(Args)]
 pub struct CoreArgs {
     /// Input Markdown file
     pub file: String,
 
-    /// Emit AST JSON (pretty)
+    /// Pretty-print the JSON
     #[arg(short, long)]
     pub pretty: bool,
 }
 
-pub fn run(args: &CoreArgs) {
-    let raw = fs::read_to_string(&args.file).unwrap_or_else(|e| {
-        eprintln!("markplus core: cannot read {}: {e}", args.file);
-        process::exit(1);
-    });
-
-    let asset = parse_document(&raw).unwrap_or_else(|e| {
-        eprintln!("markplus core: parse error: {e}");
-        process::exit(1);
-    });
-
+pub fn run(args: &CoreArgs) -> markplus::Result<()> {
+    let doc = Pipeline::new()?.parse_file(&args.file)?;
+    crate::report_diagnostics("core", &doc);
     let json = if args.pretty {
-        asset.to_json_pretty()
+        doc.to_json_pretty()?
     } else {
-        asset.to_json()
-    }
-    .unwrap_or_else(|e| {
-        eprintln!("markplus core: serialisation error: {e}");
-        process::exit(1);
-    });
-
+        doc.to_json()?
+    };
     println!("{json}");
+    Ok(())
 }

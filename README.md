@@ -10,8 +10,10 @@ This crate serves two primary purposes:
 
 | Crate | Role |
 |---|---|
-| [`markplus_core`](https://crates.io/crates/markplus_core) | Markdown → AST (JSON) compiler |
-| [`markplus_render`](https://github.com/PurnenduK90/markplus-render) | AST → HTML / Typst source / PDF renderer |
+| [`markplus_core`](https://crates.io/crates/markplus_core) | Markdown → AST (JSON) compiler, canonical Markdown |
+| [`markplus_render`](https://github.com/PurnenduK90/markplus-render) | AST → HTML / Typst source / PDF renderer, theme and plugin API |
+| `markplus_plugins` | Daily plugins: callout, tabs, columns, code, toc, inline styles, tooltip, mermaid, include |
+| `markplus_themes` | HTML themes `paper`, `docs`; PDF themes `simple`, `report`; embedded fallback fonts |
 
 ## Installation
 
@@ -35,80 +37,83 @@ mpc core document.md
 mpc core --pretty document.md
 ```
 
-### `render` — Render with explicit template
+### `render` — Render Markdown or AST JSON
 
-Parses a Markdown file and renders it to the output format determined by the output file's extension. Requires a templates directory.
+Renders a Markdown file, or AST JSON (`.json`), to the format of the output
+extension: `.html` (theme `paper` by default), `.typ` or `.pdf` (theme
+`simple` by default).
 
 ```bash
-# Render to HTML
-mpc render document.md out.html
-
-# Render to Typst source
-mpc render document.md out.typ
-
-# Render to PDF
-mpc render document.md out.pdf
-
-# Custom template and templates directory
-mpc render document.md out.html \
-  --template custom/report.html.tera \
-  --templates-dir ./my-templates
+mpc render document.md out.html                 # paper
+mpc render document.md out.html --theme docs    # sidebar layout
+mpc render document.json out.pdf --theme report # from AST JSON
+mpc render document.md out.html --themes-dir ./my-themes --theme mine
 ```
 
 ### `compile` — One-stop parse + render
 
-The unified command — parses and renders in a single step. The output format is inferred automatically from the output file extension.
-
 | Extension | Output |
 |---|---|
-| `.json` | MarkPlus AST JSON |
-| `.html` | Rendered HTML |
+| `.json` | MarkPlus AST JSON (`--pretty` to indent) |
+| `.md` | Canonical MarkPlus Markdown |
+| `.html` | HTML page |
 | `.typ` | Typst source |
-| `.pdf` | Compiled PDF |
+| `.pdf` | PDF |
 
 ```bash
-mpc compile document.md out.json          # AST
-mpc compile document.md out.html          # HTML
-mpc compile document.md out.typ           # Typst source
-mpc compile document.md out.pdf           # PDF
-
-# Pretty-print the JSON output
+mpc compile document.md out.json
 mpc compile --pretty document.md out.json
-
-# Custom template
-mpc compile document.md out.html --template custom/page.html.tera
+mpc compile document.md out.md
+mpc compile document.md out.html --theme docs
+mpc compile document.md out.pdf --theme report
 ```
+
+Parser and plugin warnings are printed to stderr. Exit code 1 means an
+error; 2 means Typst could not compile the PDF.
+
+> More commands (`convert`, `themes list`, `plugins list`, `--var`,
+> `--strict`) are planned in TASK-CLI-02.
 
 ## Library Usage
 
-Add the facade as your single dependency:
-
 ```toml
 [dependencies]
-# With CLI support (default)
-markplus = "0.1"
+# With the `mpc` CLI and PDF output (default)
+markplus = "2"
 
-# Library only — excludes clap
-markplus = { version = "0.1", default-features = false }
+# Library only, with PDF output
+markplus = { version = "2", default-features = false, features = ["pdf"] }
 ```
 
-Access `core` and `render` through the facade modules:
+`markplus::Pipeline` parses with the default core plugins and renders with
+the default render plugins and every bundled theme:
 
 ```rust
-use markplus::core::{parse_document, parse_body};
-use markplus::render::{RenderEngine, RenderError};
+use markplus::{Format, Pipeline, PipelineOptions};
 
-// Parse a Markdown document
-let asset = parse_document("# Hello\n\nWorld.")?;
+let pipeline = Pipeline::with_options(
+    PipelineOptions::new()
+        .with_html_theme("docs")       // default "paper"
+        .with_pdf_theme("report")      // default "simple"
+        .with_variable("accent", "#1565c0"),
+)?;
 
-// Render to HTML
-let engine = RenderEngine::builder()
-    .with_templates(std::path::Path::new("templates"))
-    .build()?;
-let html = engine.render_html(&asset, "default/article.html.tera")?;
+let doc = pipeline.parse_file("notes.md")?;      // or .parse(&str), .load("ast.json")
+for d in &doc.diagnostics {
+    eprintln!("{}: {}", d.code, d.message);
+}
+let html = pipeline.render_html(&doc)?;
+let typst = pipeline.render_typst(&doc)?;
+let pdf = pipeline.render(&doc, Format::Pdf)?;
+let canonical = doc.to_canonical_markdown();
 
-// Render to PDF
-let typ_src = engine.render_typst_string(&asset, "default/article.typ.tera")?;
-let pdf_bytes = engine.compile_pdf(&typ_src)?;
+// One step, format from the output extension:
+pipeline.compile_file("notes.md", "notes.pdf")?;
 ```
 
+Other `PipelineOptions`: `with_parse_mode(ParseMode::Canonical)` (warn on
+legacy syntax), `with_plugins(false)`, `with_themes_dir(dir)` (extra or
+replacement themes), `with_root_dir(dir)` (`include` sandbox).
+
+The underlying crates are re-exported as `markplus::{core, render, plugins,
+themes}` for anything the pipeline does not cover.
