@@ -4,13 +4,14 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use markplus_core::json::SiteAsset;
 use markplus_core::{
-    CompileError, CompileOptions, CorePluginRegistry, Diagnostic, NormalizeOptions, ParseMode,
-    ParseOutput,
+    CompileError, CompileOptions, CorePlugin, CorePluginContext, CorePluginRegistry, Diagnostic,
+    NormalizeOptions, ParseMode, ParseOutput, PluginError,
 };
-use markplus_render::{RenderEngine, RenderError, Target};
+use markplus_render::{RenderEngine, RenderError, RenderPlugin, Target};
 use serde_json::{Map, Value};
 
 /// HTML theme used when [`PipelineOptions::html_theme`] is not changed.
@@ -205,6 +206,62 @@ pub struct PipelineOptions {
     /// Sandbox root for `include` and PDF images (default: the document's
     /// directory). A document outside it uses its own directory instead.
     pub root_dir: Option<PathBuf>,
+    /// Your own plugins, registered after the defaults (see
+    /// [`with_core_plugin`](Self::with_core_plugin) and
+    /// [`with_render_plugin`](Self::with_render_plugin)).
+    pub custom_plugins: CustomPlugins,
+}
+
+/// Plugins added with [`PipelineOptions::with_core_plugin`] and
+/// [`PipelineOptions::with_render_plugin`]. Compared and printed by name.
+#[derive(Clone, Default)]
+pub struct CustomPlugins {
+    core: Vec<Arc<dyn CorePlugin>>,
+    render: Vec<Arc<dyn RenderPlugin>>,
+}
+
+impl CustomPlugins {
+    /// Core plugin names, in registration order.
+    pub fn core_names(&self) -> Vec<&'static str> {
+        self.core.iter().map(|p| p.name()).collect()
+    }
+
+    /// Render plugin names, in registration order.
+    pub fn render_names(&self) -> Vec<&str> {
+        self.render.iter().map(|p| p.name()).collect()
+    }
+}
+
+impl fmt::Debug for CustomPlugins {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("CustomPlugins")
+            .field("core", &self.core_names())
+            .field("render", &self.render_names())
+            .finish()
+    }
+}
+
+impl PartialEq for CustomPlugins {
+    fn eq(&self, other: &Self) -> bool {
+        self.core_names() == other.core_names() && self.render_names() == other.render_names()
+    }
+}
+
+/// A shared core plugin, so [`PipelineOptions`] stays `Clone`.
+struct SharedCorePlugin(Arc<dyn CorePlugin>);
+
+impl CorePlugin for SharedCorePlugin {
+    fn name(&self) -> &'static str {
+        self.0.name()
+    }
+
+    fn transform(
+        &self,
+        asset: &mut SiteAsset,
+        ctx: &CorePluginContext<'_>,
+    ) -> std::result::Result<(), PluginError> {
+        self.0.transform(asset, ctx)
+    }
 }
 
 impl Default for PipelineOptions {
@@ -217,6 +274,7 @@ impl Default for PipelineOptions {
             themes_dir: None,
             variables: Map::new(),
             root_dir: None,
+            custom_plugins: CustomPlugins::default(),
         }
     }
 }
@@ -266,6 +324,20 @@ impl PipelineOptions {
     /// Set [`root_dir`](Self::root_dir).
     pub fn with_root_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.root_dir = Some(dir.into());
+        self
+    }
+
+    /// Add a core plugin. It runs after the default core plugins; one with
+    /// the same [`name`](CorePlugin::name) as a default replaces it in place.
+    pub fn with_core_plugin(mut self, plugin: impl CorePlugin + 'static) -> Self {
+        self.custom_plugins.core.push(Arc::new(plugin));
+        self
+    }
+
+    /// Add a render plugin. One with the same kind and name as a default
+    /// replaces it.
+    pub fn with_render_plugin(mut self, plugin: Arc<dyn RenderPlugin>) -> Self {
+        self.custom_plugins.render.push(plugin);
         self
     }
 }
@@ -367,16 +439,20 @@ impl Pipeline {
     /// loaded, or if the HTML theme has no HTML set or the PDF theme no
     /// Typst set.
     pub fn with_options(options: PipelineOptions) -> Result<Self> {
-        let core_plugins = if options.plugins {
+        let mut core_plugins = if options.plugins {
             markplus_plugins::default_core_plugins()
         } else {
             CorePluginRegistry::new()
         };
+        for plugin in &options.custom_plugins.core {
+            core_plugins.register(SharedCorePlugin(Arc::clone(plugin)));
+        }
 
         let mut builder = markplus_themes::register_default_themes(RenderEngine::builder());
         if options.plugins {
             builder = markplus_plugins::register_default_render_plugins(builder);
         }
+        builder = builder.with_plugins(options.custom_plugins.render.iter().cloned());
         if let Some(dir) = &options.themes_dir {
             builder = builder.with_themes_dir(dir);
         }
@@ -636,6 +712,67 @@ mod tests {
     use super::*;
 
     const SAMPLE: &str = "---\ntitle: Pipeline Test\n---\n# Intro\n\nSome *text*.\n\n:::callout {kind=tip}\nUse `cargo`.\n:::\n\n## Details\n\nMore.\n";
+
+    #[test]
+    fn custom_plugins_add_to_or_replace_the_defaults() {
+        struct Stamp;
+        impl CorePlugin for Stamp {
+            fn name(&self) -> &'static str {
+                "toc" // replaces the built-in `toc` core plugin in place
+            }
+            fn transform(
+                &self,
+                asset: &mut SiteAsset,
+                _: &CorePluginContext<'_>,
+            ) -> std::result::Result<(), PluginError> {
+                markplus_core::ensure_plugin_data(asset).insert("stamp".into(), true.into());
+                Ok(())
+            }
+        }
+        struct Callout;
+        impl RenderPlugin for Callout {
+            fn name(&self) -> &str {
+                "callout"
+            }
+            fn kind(&self) -> markplus_render::NodeKind {
+                markplus_render::NodeKind::Directive
+            }
+            fn render(&self, _: &Value, cx: &mut markplus_render::RenderCx<'_>) {
+                cx.push_str("<p>MY CALLOUT</p>");
+            }
+        }
+
+        let options = PipelineOptions::new()
+            .with_core_plugin(Stamp)
+            .with_render_plugin(Arc::new(Callout));
+        assert_eq!(options.custom_plugins.core_names(), ["toc"]);
+        assert_eq!(options.custom_plugins.render_names(), ["callout"]);
+        assert_eq!(options.clone(), options);
+        assert!(format!("{options:?}").contains("callout"));
+
+        let p = Pipeline::with_options(options).unwrap();
+        let names = p.core_plugins().names();
+        assert_eq!(
+            names.iter().filter(|n| **n == "toc").count(),
+            1,
+            "{names:?}"
+        );
+        let doc = p
+            .parse(
+                "# A
+
+:::callout {kind=tip}
+Hi
+:::
+",
+            )
+            .unwrap();
+        let data = doc.asset.plugin_data.as_ref().unwrap();
+        assert_eq!(data["stamp"], true);
+        assert!(!data.contains_key("toc"), "built-in toc replaced");
+        let html = p.render_html(&doc).unwrap();
+        assert!(html.contains("MY CALLOUT") && !html.contains("mp-callout-tip"));
+    }
 
     fn pipeline() -> Pipeline {
         Pipeline::new().unwrap()

@@ -57,6 +57,6 @@ pub use markplus_themes as themes;
 mod pipeline;
 
 pub use pipeline::{
-    DEFAULT_HTML_THEME, DEFAULT_PDF_THEME, Document, Error, Format, Pipeline, PipelineOptions,
-    Result,
+    CustomPlugins, DEFAULT_HTML_THEME, DEFAULT_PDF_THEME, Document, Error, Format, Pipeline,
+    PipelineOptions, Result,
 };
