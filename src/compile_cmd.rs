@@ -1,45 +1,51 @@
+use std::path::PathBuf;
+
 use clap::Args;
 use markplus::Format;
 
-/// Arguments for the `compile` subcommand.
-///
-/// Parses a Markdown file and writes `output` in the format of its
+use crate::{CmdResult, RenderFlags};
+
+/// `mpc compile`: parse Markdown and write the format of the output
 /// extension: `.json` (AST), `.md` (canonical Markdown), `.html`, `.typ`
 /// or `.pdf`.
 ///
 /// ```bash
-/// mpc compile document.md out.json
-/// mpc compile --pretty document.md out.json
-/// mpc compile document.md out.html --theme docs
-/// mpc compile document.md out.pdf --theme report
+/// mpc compile notes.md notes.json --pretty
+/// mpc compile notes.md notes.html --theme docs
+/// mpc compile notes.md notes.pdf --pdf-theme report --var show_toc=true
 /// ```
 #[derive(Args)]
 pub struct CompileArgs {
-    /// Input Markdown file
-    pub file: String,
+    /// Input Markdown file (AST JSON is also accepted)
+    pub input: PathBuf,
 
     /// Output file (.json, .md, .html, .typ or .pdf)
-    pub output: String,
+    pub output: PathBuf,
 
-    /// Pretty-print JSON output (AST target only; other JSON output is compact)
+    /// Pretty-print JSON output (compact otherwise)
     #[arg(short, long)]
     pub pretty: bool,
 
     #[command(flatten)]
-    pub theme: crate::ThemeArgs,
+    pub flags: RenderFlags,
 }
 
-pub fn run(args: &CompileArgs) -> markplus::Result<()> {
-    let format = Format::from_path(args.output.as_ref())?;
-    let pipeline = args.theme.pipeline(format)?;
-    let doc = pipeline.parse_file(&args.file)?;
-    crate::report_diagnostics("compile", &doc);
+pub fn run(args: &CompileArgs) -> CmdResult {
+    let format = crate::output_format(&args.output, &Format::ALL, "")?;
+    let pipeline = args.flags.pipeline()?;
+    let doc = pipeline.load(&args.input)?;
+    crate::report_document("compile", &doc);
     let bytes = match format {
-        Format::Json if !args.pretty => doc.to_json()?.into_bytes(),
-        _ => pipeline.render(&doc, format)?,
+        Format::Json if !args.pretty => {
+            let mut json = doc.to_json()?;
+            json.push('\n');
+            json.into_bytes()
+        }
+        _ => {
+            let (bytes, warnings) = pipeline.render_with_warnings(&doc, format)?;
+            crate::report_diagnostics("compile", &warnings);
+            bytes
+        }
     };
-    std::fs::write(&args.output, bytes).map_err(|source| markplus::Error::Io {
-        path: args.output.clone().into(),
-        source,
-    })
+    crate::write_output(&args.output, &bytes)
 }

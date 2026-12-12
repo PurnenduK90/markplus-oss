@@ -12,10 +12,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Document` (AST plus diagnostics), `Format` (by file extension), and one `Error` type.
 - Re-exports `markplus::plugins` (`markplus_plugins`) and `markplus::themes` (`markplus_themes`).
 - `pdf` feature (default): PDF output with the embedded fallback fonts.
+- `Pipeline::convert_with` (wikilink extension).
+- PDF images: `Document::base_dir` (set by `parse_file` / `load`) is the image directory for PDF output (else `PipelineOptions::root_dir`). `render_pdf_with_warnings` / `render_with_warnings` return renderer warnings as diagnostics (`pdf.image_missing`, `pdf.typst`); `compile_file` appends them to the returned document, and `mpc` prints them. With `PipelineOptions::root_dir` above the document, images resolve from the document's directory and may come from anywhere under the root (`../shared/p.png`); a root that does not contain the document is ignored for images.
+- `mpc core|render|compile --root DIR`: project root for includes and PDF images.
+- `mpc` CLI (TASK-CLI-02):
+  - `mpc core [--compat|--strict] [--pretty] [--validate] [-o FILE]`;
+  - `mpc convert [-o FILE | --in-place | --check] [--wikilink-ext EXT]`;
+  - `mpc render <in.md|in.json> <out.{html,typ,pdf,md}>` and `mpc compile <in.md> <out.{json,md,html,typ,pdf}>` with `--theme`, `--pdf-theme`, `--themes-dir`, `--var KEY=VALUE`;
+  - `mpc themes list [--themes-dir DIR]`, `mpc plugins list`;
+  - exit codes `0` / `1` (error, failed check) / `2` (usage, Typst compile).
 
 ### Changed
 - Depends on `markplus_core` 2.0 and `markplus_render` 0.2 (MiniJinja themes); edition 2024.
-- `mpc render` / `mpc compile` use themes: `--theme` and `--themes-dir` replace `--template` and `--templates-dir` (the `.tera` templates are gone). `render` also accepts AST JSON input; `compile` also writes canonical Markdown (`.md`). Warnings go to stderr.
+- `mpc render` / `mpc compile` use themes: `--theme` (HTML), `--pdf-theme` (Typst/PDF) and `--themes-dir` replace `--template` and `--templates-dir` (the `.tera` templates are gone). Warnings go to stderr.
 
 ### Removed
 - The `markplus_include` crate and the `markplus::include` module: use the `include` plugin in `markplus_plugins` (registered by `Pipeline`).

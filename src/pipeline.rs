@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 
 use markplus_core::json::SiteAsset;
 use markplus_core::{
-    CompileError, CompileOptions, CorePluginRegistry, Diagnostic, ParseMode, ParseOutput,
+    CompileError, CompileOptions, CorePluginRegistry, Diagnostic, NormalizeOptions, ParseMode,
+    ParseOutput,
 };
 use markplus_render::{RenderEngine, RenderError, Target};
 use serde_json::{Map, Value};
@@ -86,6 +87,28 @@ impl From<serde_json::Error> for Error {
 
 /// `Result` with the facade [`Error`].
 pub type Result<T, E = Error> = std::result::Result<T, E>;
+
+/// The directory holding `path` (`.` for a bare file name), absolute when
+/// it can be resolved.
+fn source_dir(path: &Path) -> Option<PathBuf> {
+    let dir = match path.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p.to_path_buf(),
+        _ => PathBuf::from("."),
+    };
+    Some(dir.canonicalize().unwrap_or(dir))
+}
+
+/// A renderer warning as a diagnostic (see
+/// [`Pipeline::render_pdf_with_warnings`]).
+#[cfg(feature = "pdf")]
+fn pdf_diagnostic(message: String) -> Diagnostic {
+    let code = if message.starts_with("missing image replaced with placeholder") {
+        "pdf.image_missing"
+    } else {
+        "pdf.typst"
+    };
+    Diagnostic::warning(code, message, None)
+}
 
 fn io_error(path: &Path) -> impl FnOnce(std::io::Error) -> Error + '_ {
     move |source| Error::Io {
@@ -179,7 +202,8 @@ pub struct PipelineOptions {
     pub themes_dir: Option<PathBuf>,
     /// Theme variable overrides (win over theme and document values).
     pub variables: Map<String, Value>,
-    /// Sandbox root for `include` (default: the document's directory).
+    /// Sandbox root for `include` and PDF images (default: the document's
+    /// directory). A document outside it uses its own directory instead.
     pub root_dir: Option<PathBuf>,
 }
 
@@ -255,6 +279,9 @@ impl PipelineOptions {
 pub struct Document {
     pub asset: SiteAsset,
     pub diagnostics: Vec<Diagnostic>,
+    /// Directory of the source file (set by [`Pipeline::parse_file`] and
+    /// [`Pipeline::load`]). PDF output reads relative image paths from here.
+    pub base_dir: Option<PathBuf>,
 }
 
 impl Document {
@@ -265,7 +292,14 @@ impl Document {
         Ok(Self {
             asset: serde_json::from_value(value)?,
             diagnostics: Vec::new(),
+            base_dir: None,
         })
+    }
+
+    /// Set [`base_dir`](Self::base_dir).
+    pub fn with_base_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.base_dir = Some(dir.into());
+        self
     }
 
     /// Compact AST JSON.
@@ -409,7 +443,11 @@ impl Pipeline {
                 &self.core_plugins,
                 options,
             )?;
-        Ok(Document { asset, diagnostics })
+        Ok(Document {
+            asset,
+            diagnostics,
+            base_dir: None,
+        })
     }
 
     /// Parse Markdown and run the core plugins. `include` paths resolve
@@ -423,7 +461,11 @@ impl Pipeline {
     pub fn parse_file(&self, path: impl AsRef<Path>) -> Result<Document> {
         let path = path.as_ref();
         let markdown = std::fs::read_to_string(path).map_err(io_error(path))?;
-        self.parse_with(&markdown, &self.compile_options(Some(path)))
+        let doc = self.parse_with(&markdown, &self.compile_options(Some(path)))?;
+        Ok(match source_dir(path) {
+            Some(dir) => doc.with_base_dir(dir),
+            None => doc,
+        })
     }
 
     /// Load `path` as AST JSON if it ends in `.json`, else parse it as
@@ -432,7 +474,11 @@ impl Pipeline {
         let path = path.as_ref();
         if Format::from_path(path).ok() == Some(Format::Json) {
             let json = std::fs::read_to_string(path).map_err(io_error(path))?;
-            Document::from_json(&json)
+            let doc = Document::from_json(&json)?;
+            Ok(match source_dir(path) {
+                Some(dir) => doc.with_base_dir(dir),
+                None => doc,
+            })
         } else {
             self.parse_file(path)
         }
@@ -443,6 +489,16 @@ impl Pipeline {
     /// so `include` directives stay as written.
     pub fn convert(&self, markdown: &str) -> Result<(String, Vec<Diagnostic>)> {
         Ok(markplus_core::convert_document(markdown)?)
+    }
+
+    /// [`convert`](Self::convert) with [`NormalizeOptions`] (e.g. the
+    /// extension given to `[[wikilink]]` pages).
+    pub fn convert_with(
+        &self,
+        markdown: &str,
+        options: &NormalizeOptions,
+    ) -> Result<(String, Vec<Diagnostic>)> {
+        Ok(markplus_core::convert_document_with(markdown, options)?)
     }
 
     // -- output --------------------------------------------------------------
@@ -472,6 +528,10 @@ impl Pipeline {
     }
 
     /// PDF bytes with the [`pdf_theme`](PipelineOptions::pdf_theme).
+    /// Relative images are read from [`Document::base_dir`] (else
+    /// [`root_dir`](PipelineOptions::root_dir)); see
+    /// [`render_pdf_with_warnings`](Self::render_pdf_with_warnings) for
+    /// missing ones.
     #[cfg(feature = "pdf")]
     pub fn render_pdf(&self, doc: &Document) -> Result<Vec<u8>> {
         self.render_pdf_with_theme(doc, &self.options.pdf_theme)
@@ -480,21 +540,69 @@ impl Pipeline {
     /// PDF bytes with theme `theme`.
     #[cfg(feature = "pdf")]
     pub fn render_pdf_with_theme(&self, doc: &Document, theme: &str) -> Result<Vec<u8>> {
-        Ok(self
-            .engine
-            .render_pdf_with_theme(&doc.render_asset()?, theme)?)
+        self.render_pdf_with_warnings(doc, theme)
+            .map(|(pdf, _)| pdf)
+    }
+
+    /// PDF bytes with theme `theme`, plus warnings as diagnostics:
+    /// `pdf.image_missing` for an image replaced by a placeholder (missing,
+    /// remote, outside the image directory, or not an image), `pdf.typst`
+    /// for other Typst warnings.
+    #[cfg(feature = "pdf")]
+    pub fn render_pdf_with_warnings(
+        &self,
+        doc: &Document,
+        theme: &str,
+    ) -> Result<(Vec<u8>, Vec<Diagnostic>)> {
+        let (pdf, warnings) = self.engine.render_pdf_with_options(
+            &doc.render_asset()?,
+            theme,
+            &self.pdf_options(doc),
+        )?;
+        Ok((pdf, warnings.into_iter().map(pdf_diagnostic).collect()))
+    }
+
+    /// Images resolve from the document's directory and may come from
+    /// anywhere under `root_dir` (when the document is inside it).
+    #[cfg(feature = "pdf")]
+    fn pdf_options(&self, doc: &Document) -> markplus_render::PdfOptions {
+        let options = markplus_render::PdfOptions::default();
+        let root = self
+            .options
+            .root_dir
+            .as_ref()
+            .and_then(|r| r.canonicalize().ok());
+        match (&doc.base_dir, root) {
+            (Some(base), Some(root)) if base.starts_with(&root) => {
+                options.with_image_root(root).with_image_base(base)
+            }
+            (Some(base), _) => options.with_image_root(base),
+            (None, Some(root)) => options.with_image_root(root),
+            (None, None) => options,
+        }
     }
 
     /// `doc` as `format` with the configured themes. `Json` is pretty-printed;
     /// `Markdown` is canonical MarkPlus Markdown.
     pub fn render(&self, doc: &Document, format: Format) -> Result<Vec<u8>> {
+        self.render_with_warnings(doc, format)
+            .map(|(bytes, _)| bytes)
+    }
+
+    /// [`render`](Self::render), plus the renderer's warnings (PDF only, see
+    /// [`render_pdf_with_warnings`](Self::render_pdf_with_warnings)).
+    pub fn render_with_warnings(
+        &self,
+        doc: &Document,
+        format: Format,
+    ) -> Result<(Vec<u8>, Vec<Diagnostic>)> {
         Ok(match format {
-            Format::Json => doc.to_json_pretty()?.into_bytes(),
-            Format::Markdown => doc.to_canonical_markdown().into_bytes(),
-            Format::Html => self.render_html(doc)?.into_bytes(),
-            Format::Typst => self.render_typst(doc)?.into_bytes(),
+            Format::Json => (doc.to_json_pretty()?.into_bytes(), Vec::new()),
+            Format::Markdown => (doc.to_canonical_markdown().into_bytes(), Vec::new()),
+            Format::Html => (self.render_html(doc)?.into_bytes(), Vec::new()),
+            Format::Typst => (self.render_typst(doc)?.into_bytes(), Vec::new()),
             #[cfg(feature = "pdf")]
-            Format::Pdf => self.render_pdf(doc)?,
+            Format::Pdf => self.render_pdf_with_warnings(doc, &self.options.pdf_theme)?,
             #[cfg(not(feature = "pdf"))]
             Format::Pdf => {
                 return Err(Error::UnsupportedFormat(
@@ -505,8 +613,9 @@ impl Pipeline {
     }
 
     /// Load `input` ([`load`](Self::load)), render it in the format of
-    /// `output`'s extension and write it. Returns the document, so callers
-    /// can report its diagnostics.
+    /// `output`'s extension and write it. Returns the document, its
+    /// diagnostics followed by the renderer's warnings, so callers can
+    /// report them.
     pub fn compile_file(
         &self,
         input: impl AsRef<Path>,
@@ -514,9 +623,10 @@ impl Pipeline {
     ) -> Result<Document> {
         let output = output.as_ref();
         let format = Format::from_path(output)?;
-        let doc = self.load(input)?;
-        let bytes = self.render(&doc, format)?;
+        let mut doc = self.load(input)?;
+        let (bytes, warnings) = self.render_with_warnings(&doc, format)?;
         std::fs::write(output, bytes).map_err(io_error(output))?;
+        doc.diagnostics.extend(warnings);
         Ok(doc)
     }
 }
@@ -578,6 +688,100 @@ mod tests {
         assert!(simple.contains("Use"));
         let report = p.render_typst_with_theme(&doc, "report").unwrap();
         assert_ne!(simple, report);
+    }
+
+    #[cfg(feature = "pdf")]
+    #[test]
+    fn pdf_images_come_from_the_document_directory() {
+        const SVG: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"20\"><rect width=\"40\" height=\"20\" fill=\"#c0ffee\"/></svg>";
+        let dir = tempfile::tempdir().unwrap();
+        let docs = dir.path().join("docs");
+        std::fs::create_dir_all(docs.join("img")).unwrap();
+        std::fs::write(docs.join("img/pic.svg"), SVG).unwrap();
+        let input = docs.join("a.md");
+        std::fs::write(
+            &input,
+            "# Pics\n\n![pic](img/pic.svg)\n\n![gone](nope.png)\n",
+        )
+        .unwrap();
+
+        let p = pipeline();
+        let doc = p.parse_file(&input).unwrap();
+        assert_eq!(
+            doc.base_dir.as_deref(),
+            Some(docs.canonicalize().unwrap().as_path())
+        );
+        let (pdf, warnings) = p.render_pdf_with_warnings(&doc, "simple").unwrap();
+        assert!(pdf.starts_with(b"%PDF-"));
+        let missing: Vec<_> = warnings
+            .iter()
+            .filter(|d| d.code == "pdf.image_missing")
+            .collect();
+        assert_eq!(missing.len(), 1, "{warnings:?}");
+        assert!(missing[0].message.contains("nope.png"));
+
+        // From a string there is no directory: both images are placeholders.
+        let from_str = p.parse(&std::fs::read_to_string(&input).unwrap()).unwrap();
+        assert_eq!(from_str.base_dir, None);
+        let (_, warnings) = p.render_pdf_with_warnings(&from_str, "simple").unwrap();
+        assert_eq!(warnings.len(), 2, "{warnings:?}");
+        // ...unless given one, or a root_dir.
+        let (_, warnings) = p
+            .render_pdf_with_warnings(&from_str.clone().with_base_dir(&docs), "simple")
+            .unwrap();
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        let rooted = Pipeline::with_options(PipelineOptions::new().with_root_dir(&docs)).unwrap();
+        let (_, warnings) = rooted
+            .render_pdf_with_warnings(&from_str, "simple")
+            .unwrap();
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+
+        // With a root_dir above the document, `..` reaches the rest of the
+        // root (an included shared file's image), but not beyond it.
+        std::fs::create_dir_all(dir.path().join("shared")).unwrap();
+        std::fs::write(dir.path().join("shared/s.svg"), SVG).unwrap();
+        std::fs::write(dir.path().join("shared/part.md"), "![s](s.svg)\n").unwrap();
+        let book = docs.join("book.md");
+        std::fs::write(
+            &book,
+            ":::include {src=../shared/part.md}\n:::\n\n![pic](img/pic.svg)\n",
+        )
+        .unwrap();
+        let wide =
+            Pipeline::with_options(PipelineOptions::new().with_root_dir(dir.path())).unwrap();
+        let doc = wide.parse_file(&book).unwrap();
+        assert!(doc.diagnostics.is_empty(), "{:?}", doc.diagnostics);
+        let (_, warnings) = wide.render_pdf_with_warnings(&doc, "simple").unwrap();
+        assert!(warnings.is_empty(), "{warnings:?}");
+        // A root_dir that does not contain the document: its own directory.
+        let elsewhere = tempfile::tempdir().unwrap();
+        let narrow =
+            Pipeline::with_options(PipelineOptions::new().with_root_dir(elsewhere.path())).unwrap();
+        let doc = narrow.parse_file(&input).unwrap();
+        let (_, warnings) = narrow.render_pdf_with_warnings(&doc, "simple").unwrap();
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+
+        // compile_file reports them on the returned document; AST JSON next
+        // to the images works the same.
+        let out = dir.path().join("a.pdf");
+        let compiled = p.compile_file(&input, &out).unwrap();
+        assert!(
+            compiled
+                .diagnostics
+                .iter()
+                .any(|d| d.code == "pdf.image_missing")
+        );
+        let json = docs.join("a.json");
+        p.compile_file(&input, &json).unwrap();
+        let loaded = p.load(&json).unwrap();
+        assert_eq!(loaded.base_dir, doc.base_dir);
+        let (_, warnings) = p.render_pdf_with_warnings(&loaded, "simple").unwrap();
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert_eq!(pdf_diagnostic("other".into()).code, "pdf.typst");
+        assert_eq!(
+            source_dir(Path::new("x.md")),
+            Some(PathBuf::from(".").canonicalize().unwrap())
+        );
     }
 
     #[cfg(feature = "pdf")]
@@ -666,6 +870,9 @@ mod tests {
         let (md, diags) = p.convert("> [!NOTE]\n> Hi\n").unwrap();
         assert!(md.contains(":::callout"), "{md}");
         assert!(!md.contains("[!NOTE]"), "{md}");
+        let html_links = NormalizeOptions::default().with_wikilink_ext("html");
+        let (md, _) = p.convert_with("[[My Page]]\n", &html_links).unwrap();
+        assert_eq!(md, "[My Page](my-page.html)\n");
         assert!(
             diags.iter().all(|d| d.code != "normalize.html_kept"),
             "{diags:?}"
