@@ -247,16 +247,36 @@ add syntax colouring with either one; PDFs are coloured by Typst.
 
 ## Diagrams (Mermaid)
 
+Code fences are for code. Diagrams are directives, and their content is kept
+exactly as written.
+
 ````markdown
-```mermaid
+:::mermaid
 graph LR
   Write --> Parse --> Render
-```
+:::
 ````
 
 `mpc` renders the diagram to SVG and embeds it, in HTML and in PDF. If it
 cannot (a syntax error in the diagram), it prints a `mermaid.render_failed`
 warning and shows the source instead.
+
+## Timing diagrams (WaveDrom)
+
+````markdown
+:::wavedrom
+{ signal: [
+  { name: "clk", wave: "p....." },
+  { name: "req", wave: "01..0." },
+  { name: "bus", wave: "x.==.x", data: ["addr", "data"] }
+]}
+:::
+````
+
+Digital timing diagrams in [WaveJSON](https://wavedrom.com/tutorial.html),
+drawn in HTML and in PDF. WaveDrom's register (`reg`) and logic (`assign`)
+diagrams are not supported. If a diagram cannot be drawn, `mpc` prints a
+`wavedrom.render_failed` warning and shows the source instead.
 
 ## Table of contents
 
@@ -350,7 +370,8 @@ a canonical replacement:
 | `[[Page#Section\|Label]]` wikilink | `[Label](page.md#section)` |
 | `<kbd>`, `<mark>`, `<b>`, `<sub>`, … | `:[…]{kbd}`, `:[…]{mark}`, `**…**`, `~…~`, … |
 | Indented code block | A fenced block |
-| Other raw HTML | Kept, but not portable to PDF |
+| ```` ```mermaid ```` diagram | `:::mermaid` |
+| Other raw HTML | Not supported: shown as text. See [Migrating](migrating.md) |
 
 `mpc convert` rewrites them for you, and `mpc core --strict` rejects them.
 See [Migrating existing Markdown](migrating.md).

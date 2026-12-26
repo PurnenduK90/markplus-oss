@@ -40,7 +40,7 @@
 //! |--------|-------|-------------|
 //! | [`core`] | `markplus_core` | Markdown → AST (JSON), canonical Markdown, core plugin API |
 //! | [`render`] | `markplus_render` | AST → HTML / Typst / PDF, render plugin and theme API |
-//! | [`plugins`] | `markplus_plugins` | Daily plugins (callout, tabs, columns, code, toc, inline styles, tooltip, mermaid, include) |
+//! | [`plugins`] | `markplus_plugins` | Daily plugins (callout, tabs, columns, code, toc, inline styles, tooltip, mermaid, wavedrom, include) |
 //! | [`themes`] | `markplus_themes` | HTML themes `paper`, `docs`; PDF themes `simple`, `report`; fallback fonts |
 //!
 //! ## Features

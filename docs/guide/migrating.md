@@ -23,6 +23,7 @@ changes and how to migrate a whole folder.
 | `line one<br>line two` | `line one\`<br>`line two` |
 | `<hr>` | `---` |
 | Indented code block | ```` ```text ```` fenced block |
+| ```` ```mermaid ````, ```` ```wavedrom ```` | `:::mermaid`, `:::wavedrom` |
 
 Everything else is rewritten in one consistent style: `-` bullets, `*`
 emphasis, ATX `#` headings, sorted front-matter keys. Running `convert`
@@ -35,9 +36,18 @@ attributes other than the above) is **kept** and reported:
 mpc convert: warning [normalize.html_kept] at 120..158: …
 ```
 
-Kept HTML still appears in HTML output. PDF output leaves it out: an HTML
-block disappears entirely, and inline tags are dropped with their text kept.
-Replace it by hand if the document must print.
+MarkPlus does not support HTML in documents. Kept HTML shows up as plain text
+in HTML output and is left out of PDFs, so replace it by hand:
+
+| HTML | MarkPlus |
+|---|---|
+| `<details>` / `<summary>` | `:::note {title="…" open=false}` |
+| `<u>` | `:[text]{style css="text-decoration: underline"}` |
+| `<img width="200">` | `![alt](a.png){width=200}` |
+| `<a href="…">` | `[text](…)` |
+| `<table>` | A Markdown table |
+
+For anything else, write a [plugin](../../../markplus-plugins/docs/creating-a-plugin.md).
 
 ## Try it on one file
 

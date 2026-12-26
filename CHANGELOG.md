@@ -7,7 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Diagrams are written as directives, `:::mermaid`; fences are for code. `mpc convert` rewrites ```` ```mermaid ```` fences, which still render.
+- HTML written in a document is shown as text in HTML output instead of being passed through (`markplus_render`). `mpc convert` rewrites simple tags as MarkPlus syntax.
+
 ### Added
+- WaveDrom timing diagrams (`:::wavedrom`), from `markplus_plugins`.
 - `PipelineOptions::with_core_plugin` / `with_render_plugin` (and `CustomPlugins`): register your own core and render plugins after the defaults; a plugin with a default's name replaces it. Example binary: `examples/custom_plugin.rs`.
 
 ## [2.0.0] - 2026-12-04

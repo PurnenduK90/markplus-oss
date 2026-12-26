@@ -64,7 +64,7 @@ cargo run --release -- render notes.md notes.html
 ### `mpc core`
 
 Parse a Markdown file, run the core plugins (`include`, `callout`, `mermaid`,
-`toc`) and print the resulting AST as JSON.
+`wavedrom`, `toc`) and print the resulting AST as JSON.
 
 ```text
 mpc core [OPTIONS] <FILE>
@@ -134,6 +134,7 @@ What gets rewritten (full rules in
 | `> [!NOTE]` … | `:::callout {kind=note}` … `:::` |
 | `[[Page#Section\|Label]]` | `[Label](page.md#section)` |
 | `[[My Page]]` | `[My Page](my-page.md)` |
+| ```` ```mermaid ````, ```` ```wavedrom ```` | `:::mermaid`, `:::wavedrom` |
 | Simple HTML (`<b>`, `<kbd>`, …) | The matching MarkPlus syntax |
 
 HTML with no canonical form is kept and reported as a warning. Front matter
@@ -232,12 +233,13 @@ Core plugins (run after parsing, in order):
   1. include
   2. callout
   3. mermaid
-  4. toc
+  4. wavedrom
+  5. toc
 
 Render plugins:
   directive [html,typst] (6):
     callout, col, columns, tab, tabs, toc
-  fenced [html,typst] (77):
+  fenced [html,typst] (78):
     (no language), asm, bash, c, c++, ...
   widget [html,typst] (10):
     badge, color, del, kbd, mark, spoiler, style, sub, sup, tooltip

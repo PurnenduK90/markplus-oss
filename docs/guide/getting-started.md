@@ -93,9 +93,9 @@ mpc render hello.json hello.pdf
 
 ## 5. Bring existing Markdown
 
-Notes written for GitHub or Obsidian (`> [!NOTE]` alerts, `[[wikilinks]]`,
-inline HTML) already render, but MarkPlus has a canonical form for each of
-them. To rewrite a file in that form:
+Notes written for GitHub or Obsidian (`> [!NOTE]` alerts, `[[wikilinks]]`)
+already render. HTML does not: MarkPlus shows it as text. `convert` rewrites
+all three in MarkPlus syntax, and warns about HTML it cannot translate:
 
 ```bash
 mpc convert notes.md --in-place

@@ -29,7 +29,7 @@ Arrows point from a crate to the crates it depends on.
 |---|---|---|
 | [`markplus_core`](../../../markplus-core/README.md) | — | Parse Markdown into the AST (JSON); run core plugins; convert legacy syntax; write canonical Markdown. No rendering. Runs natively and as WebAssembly |
 | [`markplus_render`](../../../markplus-render/README.md) | — (reads core's AST JSON) | Turn an AST into HTML or Typst source, through themes (MiniJinja templates) and render plugins; compile Typst to PDF (`pdf` feature) |
-| [`markplus_plugins`](../../../markplus-plugins/README.md) | core, render | The everyday extensions: callout, tabs, columns, code, toc, inline styles, tooltip, mermaid, include |
+| [`markplus_plugins`](../../../markplus-plugins/README.md) | core, render | The everyday extensions: callout, tabs, columns, code, toc, inline styles, tooltip, mermaid, wavedrom, include |
 | [`markplus_themes`](../../../markplus-themes/README.md) | render | The bundled themes and embedded PDF fonts |
 | [`markplus`](../../README.md) | all four | `Pipeline`, which wires them together with sensible defaults, and the `mpc` CLI |
 | [`markplus-spec-tests`](../../../markplus-spec-tests/README.md) | — | Shared conformance examples and AST fixtures (development only) |
@@ -48,7 +48,7 @@ Two design rules shape this split:
 ```mermaid
 flowchart TD
   md["notes.md"] -->|"1. parse (markplus_core)"| ast["SiteAsset (AST JSON)<br/>+ diagnostics"]
-  ast -->|"2. core plugins: include, callout, mermaid, toc"| enriched["Enriched AST<br/>directive data, plugin_data.toc"]
+  ast -->|"2. core plugins: include, callout, mermaid, wavedrom, toc"| enriched["Enriched AST<br/>directive data, plugin_data.toc"]
   enriched -->|"3. render body: built-in renderers + render plugins"| body["Body + plugin assets<br/>CSS, JS, Typst helpers"]
   body -->|"4. HTML page template (MiniJinja)"| html["HTML page"]
   body -->|"4. Typst page template (MiniJinja)"| typ["Typst source"]
@@ -64,7 +64,7 @@ flowchart TD
    [Developer guide](../../../markplus-core/docs/developer-guide.md).
 2. **Core plugins** transform the AST: `include` splices in other files,
    `callout` turns `:::tip` and `> [!TIP]` into `callout` directives,
-   `mermaid` renders diagrams to SVG, `toc` collects the headings. A plugin
+   `mermaid` and `wavedrom` render diagrams to SVG, `toc` collects the headings. A plugin
    that fails or produces an invalid tree is rolled back.
 3. **Render the body.** For each node, the engine uses a render plugin if
    one is registered for it (by directive name, fence language or widget
@@ -97,11 +97,12 @@ nodes → write canonical Markdown. Plugins do not run.
 
 MarkPlus is built to render documents you did not write:
 
+- HTML in a document is shown as text, never run.
 - All author text is escaped for its target (HTML or Typst); Typst output
   never runs author text as code, and LaTeX math is translated through a
   bounded translator.
 - Style values (`color`, `style`, `columns` widths) pass a CSS allowlist.
-- Mermaid SVG is inlined only if it contains no scripts or event handlers.
+- Mermaid and WaveDrom SVG is inlined only if it contains no scripts or event handlers.
 - `include` and PDF images are confined to the project root, with size and
   depth limits.
 - Parsing is linear and depth-capped, so hostile input cannot exhaust the

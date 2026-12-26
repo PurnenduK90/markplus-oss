@@ -476,12 +476,13 @@ fn themes_and_plugins_are_listed() {
     let plugins = stdout(&ok(&["plugins", "list"]));
     for needle in [
         "1. include",
-        "4. toc",
+        "5. toc",
         "directive [html,typst]",
         "callout, col, columns, tab, tabs, toc",
         "fenced [html,typst]",
         "(no language)",
         "mermaid",
+        "wavedrom",
         "widget [html,typst] (10)",
         "tooltip",
     ] {
