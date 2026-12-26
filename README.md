@@ -12,7 +12,7 @@ This crate serves two primary purposes:
 |---|---|
 | [`markplus_core`](https://crates.io/crates/markplus_core) | Markdown → AST (JSON) compiler, canonical Markdown |
 | [`markplus_render`](https://github.com/PurnenduK90/markplus-render) | AST → HTML / Typst source / PDF renderer, theme and plugin API |
-| `markplus_plugins` | Daily plugins: callout, tabs, columns, code, toc, inline styles, tooltip, mermaid, wavedrom, include |
+| `markplus_plugins` | Daily plugins: callout, tabs, columns, align, video, code, toc, inline styles, tooltip, mermaid, wavedrom, include |
 | `markplus_themes` | HTML themes `paper`, `docs`; PDF themes `simple`, `report`; embedded fallback fonts |
 
 ## Installation

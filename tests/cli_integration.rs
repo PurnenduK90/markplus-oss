@@ -483,7 +483,7 @@ fn themes_and_plugins_are_listed() {
         "(no language)",
         "mermaid",
         "wavedrom",
-        "widget [html,typst] (10)",
+        "widget [html,typst] (12)",
         "tooltip",
     ] {
         assert!(plugins.contains(needle), "{needle:?} missing:\n{plugins}");

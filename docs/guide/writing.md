@@ -23,6 +23,8 @@ page is the author's view.
 - [Callouts](#callouts)
 - [Tabs](#tabs)
 - [Columns](#columns)
+- [Alignment](#alignment)
+- [Video](#video)
 - [Code blocks](#code-blocks)
 - [Diagrams (Mermaid)](#diagrams-mermaid)
 - [Table of contents](#table-of-contents)
@@ -220,6 +222,34 @@ Second column.
 `gap` is a CSS length; `width` a length, a percentage or `Nfr`. In HTML the
 columns wrap on narrow screens.
 
+## Alignment
+
+```markdown
+:::align {to=center}
+![Logo](logo.png){width=200}
+
+**Centred text**
+:::
+```
+
+`to` is `left`, `center` or `right`.
+
+## Video
+
+```markdown
+:::video {src="https://www.youtube.com/watch?v=aqz-KE-bpKQ" title="Big Buck Bunny"}
+An optional caption.
+:::
+
+:::video {src=media/demo.mp4 width=400}
+:::
+```
+
+`src` is a YouTube or Vimeo address, or a video file (`.mp4`, `.webm`, …).
+Other addresses become a link, and so does every video in a PDF. YouTube
+videos do not play in a page opened straight from disk (error 153); view it
+through a web server.
+
 ## Code blocks
 
 Fenced code with a language, plus options in braces:
@@ -308,6 +338,8 @@ normal Markdown.
 | `tooltip` | `:[LO]{tooltip text="local oscillator"}` | A hover tooltip (a footnote in PDF) |
 | `style` | `:[x]{style color=red}`, `:[x]{style css="font-weight: bold"}` | Selected CSS properties |
 | `sup`, `sub`, `del` | `:[2]{sup}` | Same as `^2^`, `~2~`, `~~2~~` |
+| `u` | `:[text]{u}` | Underlined text |
+| `br` | `one:[]{br}two` | A line break, for table cells and headings (elsewhere, end the line with `\`) |
 
 Colours and CSS go through an allowlist: colours, lengths and a fixed set of
 properties (`color`, `background-color`, `font-*`, `text-decoration`, …).
@@ -369,6 +401,7 @@ a canonical replacement:
 | `> [!NOTE]` alert | `:::note` |
 | `[[Page#Section\|Label]]` wikilink | `[Label](page.md#section)` |
 | `<kbd>`, `<mark>`, `<b>`, `<sub>`, … | `:[…]{kbd}`, `:[…]{mark}`, `**…**`, `~…~`, … |
+| `<details>`, `<p align="center">`, `<img>`, `<video>`, … | `:::callout {open=false}`, `:::align`, `![…](…)`, `:::video`, … |
 | Indented code block | A fenced block |
 | ```` ```mermaid ```` diagram | `:::mermaid` |
 | Other raw HTML | Not supported: shown as text. See [Migrating](migrating.md) |

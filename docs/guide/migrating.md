@@ -20,7 +20,13 @@ changes and how to migrate a whole folder.
 | `<mark>important</mark>` | `:[important]{mark}` |
 | `<span style="color:red">err</span>` | `:[err]{color value=red}` |
 | `<b>`, `<i>`, `<s>`, `<sub>`, `<sup>` | `**…**`, `*…*`, `~~…~~`, `~…~`, `^…^` |
-| `line one<br>line two` | `line one\`<br>`line two` |
+| `<u>text</u>` | `:[text]{u}` |
+| `<a href="page.html">text</a>` | `[text](page.html)` |
+| `<img src="a.png" alt="A" width="200">` | `![A](a.png){width=200}` |
+| `line one<br>line two` | `line one\`<br>`line two`; in a table cell or heading `line one:[]{br}line two` |
+| `<p align="center">…</p>`, `<div align="right">`, `<center>` | `:::align {to=center}`<br>`…`<br>`:::` |
+| `<details><summary>More</summary>…</details>` | `:::callout {kind=note open=false title=More}`<br>`…`<br>`:::` |
+| `<video src="demo.mp4">`, YouTube and Vimeo `<iframe>` | `:::video {src=demo.mp4}`<br>`:::` |
 | `<hr>` | `---` |
 | Indented code block | ```` ```text ```` fenced block |
 | ```` ```mermaid ````, ```` ```wavedrom ```` | `:::mermaid`, `:::wavedrom` |
@@ -29,25 +35,18 @@ Everything else is rewritten in one consistent style: `-` bullets, `*`
 emphasis, ATX `#` headings, sorted front-matter keys. Running `convert`
 twice gives the same file.
 
-HTML with no MarkPlus equivalent (`<table>`, `<iframe>`, a tag with
-attributes other than the above) is **kept** and reported:
+HTML with no MarkPlus equivalent (`<table>`, `<script>`, other `<iframe>`s, a
+tag with a `class` or other attributes) is **kept** and reported. If one tag
+inside a `<div>` or `<details>` has no equivalent, the whole element is kept:
 
 ```text
 mpc convert: warning [normalize.html_kept] at 120..158: …
 ```
 
 MarkPlus does not support HTML in documents. Kept HTML shows up as plain text
-in HTML output and is left out of PDFs, so replace it by hand:
-
-| HTML | MarkPlus |
-|---|---|
-| `<details>` / `<summary>` | `:::note {title="…" open=false}` |
-| `<u>` | `:[text]{style css="text-decoration: underline"}` |
-| `<img width="200">` | `![alt](a.png){width=200}` |
-| `<a href="…">` | `[text](…)` |
-| `<table>` | A Markdown table |
-
-For anything else, write a [plugin](../../../markplus-plugins/docs/creating-a-plugin.md).
+in HTML output and is left out of PDFs, so replace it by hand: a `<table>` with
+a Markdown table, for example, or a `<div class="…">` with a directive. For
+anything else, write a [plugin](../../../markplus-plugins/docs/creating-a-plugin.md).
 
 ## Try it on one file
 

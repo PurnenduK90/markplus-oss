@@ -237,12 +237,12 @@ Core plugins (run after parsing, in order):
   5. toc
 
 Render plugins:
-  directive [html,typst] (6):
-    callout, col, columns, tab, tabs, toc
+  directive [html,typst] (8):
+    align, callout, col, columns, tab, tabs, toc, video
   fenced [html,typst] (78):
     (no language), asm, bash, c, c++, ...
-  widget [html,typst] (10):
-    badge, color, del, kbd, mark, spoiler, style, sub, sup, tooltip
+  widget [html,typst] (12):
+    badge, br, color, del, kbd, mark, spoiler, style, sub, sup, tooltip, u
 ```
 
 `fenced` entries are the code-block languages that get highlighting.
