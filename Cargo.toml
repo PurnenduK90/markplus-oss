@@ -8,11 +8,12 @@ rust-version = "1.89"
 authors = ["Purnendu Kumar <purnendu@kumargaur.com>"]
 description = "MarkPlus Community Edition - Markdown to HTML and PDF: the mpc CLI, the markplus::Pipeline library and the built-in plugins"
 license = "Apache-2.0"
+homepage = "https://cadiora.com/markplus/"
 repository = "https://github.com/PurnenduK90/markplus-oss"
 documentation = "https://docs.rs/markplus"
 readme = "README.md"
-keywords = ["markdown", "cli", "markplus", "renderer", "ast"]
-categories = ["command-line-utilities", "text-processing", "rendering"]
+keywords = ["markdown", "html", "pdf", "cli", "markplus"]
+categories = ["command-line-utilities", "text-processing"]
 
 [features]
 default = ["cli", "pdf"]
