@@ -1876,10 +1876,11 @@ version = "2.0.0"
 dependencies = [
  "clap",
  "markplus_core",
- "markplus_plugins",
  "markplus_render",
+ "mermaid-rs-renderer",
  "serde_json",
  "tempfile",
+ "wavedrom",
 ]
 
 [[package]]
@@ -1890,17 +1891,6 @@ dependencies = [
  "serde",
  "serde_json",
  "wasm-bindgen",
-]
-
-[[package]]
-name = "markplus_plugins"
-version = "0.1.0"
-dependencies = [
- "markplus_core",
- "markplus_render",
- "mermaid-rs-renderer",
- "serde_json",
- "wavedrom",
 ]
 
 [[package]]

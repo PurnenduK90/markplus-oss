@@ -191,7 +191,7 @@ impl Format {
 pub struct PipelineOptions {
     /// Parser diagnostics mode (default [`ParseMode::Compat`]).
     pub parse_mode: ParseMode,
-    /// Register the `markplus_plugins` defaults (core and render halves).
+    /// Register the built-in [`plugins`](crate::plugins) (core and render halves).
     /// Default `true`.
     pub plugins: bool,
     /// Theme for HTML output (default [`DEFAULT_HTML_THEME`]).
@@ -440,7 +440,7 @@ impl Pipeline {
     /// Typst set.
     pub fn with_options(options: PipelineOptions) -> Result<Self> {
         let mut core_plugins = if options.plugins {
-            markplus_plugins::default_core_plugins()
+            crate::plugins::default_core_plugins()
         } else {
             CorePluginRegistry::new()
         };
@@ -450,11 +450,16 @@ impl Pipeline {
 
         let mut builder = markplus_render::themes::register_default_themes(RenderEngine::builder());
         if options.plugins {
-            builder = markplus_plugins::register_default_render_plugins(builder);
+            builder = crate::plugins::register_default_render_plugins(builder);
         }
         builder = builder.with_plugins(options.custom_plugins.render.iter().cloned());
         if let Some(dir) = &options.themes_dir {
-            builder = builder.with_themes_dir(dir);
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                builder = builder.with_themes_dir(dir);
+            }
+            #[cfg(target_arch = "wasm32")]
+            return Err(io_error(dir)(std::io::ErrorKind::Unsupported.into()));
         }
         for (key, value) in &options.variables {
             builder = builder.with_theme_variable(key.clone(), value.clone());

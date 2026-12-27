@@ -1,6 +1,6 @@
 //! A custom plugin set wired into [`markplus::Pipeline`]: the program a
 //! plugin author ships instead of `mpc` (which can only load the built-in
-//! plugins). Walkthrough: `markplus-plugins/docs/creating-a-plugin.md`.
+//! plugins). Walkthrough: `docs/creating-a-plugin.md`.
 //!
 //! ```text
 //! cargo run --example custom_plugin -- notes.md notes.html

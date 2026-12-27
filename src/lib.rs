@@ -40,7 +40,7 @@
 //! |--------|-------|-------------|
 //! | [`core`] | `markplus_core` | Markdown → AST (JSON), canonical Markdown, core plugin API |
 //! | [`render`] | `markplus_render` | AST → HTML / Typst / PDF, render plugin and theme API |
-//! | [`plugins`] | `markplus_plugins` | Daily plugins (callout, tabs, columns, code, toc, inline styles, tooltip, mermaid, wavedrom, include) |
+//! | [`plugins`] | this crate | Built-in plugins (callout, tabs, columns, align, video, code, toc, inline styles, tooltip, mermaid, wavedrom, include) |
 //! | [`themes`] | `markplus_render::themes` | HTML themes `paper`, `docs`; PDF themes `simple`, `report`; fallback fonts |
 //!
 //! ## Features
@@ -50,11 +50,11 @@
 //! - `cli` (default): the `mpc` binary.
 
 pub use markplus_core as core;
-pub use markplus_plugins as plugins;
 pub use markplus_render as render;
 pub use markplus_render::themes;
 
 mod pipeline;
+pub mod plugins;
 
 pub use pipeline::{
     CustomPlugins, DEFAULT_HTML_THEME, DEFAULT_PDF_THEME, Document, Error, Format, Pipeline,

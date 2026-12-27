@@ -247,7 +247,7 @@ Render plugins:
 
 `fenced` entries are the code-block languages that get highlighting.
 `(no language)` handles a fence with no language. To write your own plugin,
-see [`markplus-plugins/docs/creating-a-plugin.md`](https://github.com/PurnenduK90/markplus-plugins/blob/main/docs/creating-a-plugin.md).
+see [creating-a-plugin.md](creating-a-plugin.md).
 
 ---
 

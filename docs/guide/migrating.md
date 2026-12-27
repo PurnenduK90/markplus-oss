@@ -46,7 +46,7 @@ mpc convert: warning [normalize.html_kept] at 120..158: …
 MarkPlus does not support HTML in documents. Kept HTML shows up as plain text
 in HTML output and is left out of PDFs, so replace it by hand: a `<table>` with
 a Markdown table, for example, or a `<div class="…">` with a directive. For
-anything else, write a [plugin](https://github.com/PurnenduK90/markplus-plugins/blob/main/docs/creating-a-plugin.md).
+anything else, write a [plugin](../creating-a-plugin.md).
 
 ## Try it on one file
 

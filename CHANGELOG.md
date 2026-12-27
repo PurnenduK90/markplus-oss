@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- The built-in plugins are part of this crate, as `markplus::plugins`. The separate `markplus_plugins` crate, which was never published, is gone, and so are its features: every plugin is always built in.
 - Diagrams are written as directives, `:::mermaid`; fences are for code. `mpc convert` rewrites ```` ```mermaid ```` fences, which still render.
 - HTML written in a document is shown as text in HTML output instead of being passed through (`markplus_render`). `mpc convert` rewrites the common tags as MarkPlus syntax, including `<details>`, aligned blocks, images, links and videos.
 - Math is typeset in HTML, as MathML without any script. It was shown as LaTeX source.
@@ -17,16 +18,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Minimum supported Rust version declared: 1.89, needed by Typst 0.14.
 
 ### Added
-- WaveDrom timing diagrams (`:::wavedrom`), from `markplus_plugins`.
-- `:::align`, `:::video`, `:[text]{u}` and `:[]{br}`, from `markplus_plugins`.
+- WaveDrom timing diagrams (`:::wavedrom`), in HTML and PDF.
+- `:::align`, `:::video` (a file, YouTube or Vimeo; a link in PDF), `:[text]{u}` and `:[]{br}`.
+- The library builds for `wasm32-unknown-unknown` with `default-features = false`.
 - `PipelineOptions::with_core_plugin` / `with_render_plugin` (and `CustomPlugins`): register your own core and render plugins after the defaults; a plugin with a default's name replaces it. Example binary: `examples/custom_plugin.rs`.
+
+### Fixed
+- Deeply nested brackets in a `:::wavedrom` diagram or in a Mermaid `%%{init: …}%%` line overflowed the stack and ended the program. They now give a `render_failed` warning.
+- Relative image paths in included Markdown are resolved from the included file; they were not found before.
 
 ## [2.0.0] - 2026-12-04
 
 ### Added
-- `markplus::Pipeline` and `PipelineOptions` (TASK-CLI-01): Markdown or AST JSON in; AST JSON, canonical Markdown, HTML, Typst or PDF out. Runs the `markplus_plugins` defaults (core and render) and registers every built-in theme. HTML defaults to `paper`, Typst/PDF to `simple`; theme variables, an extra themes directory, the parse mode and the `include` root are options.
+- `markplus::Pipeline` and `PipelineOptions` (TASK-CLI-01): Markdown or AST JSON in; AST JSON, canonical Markdown, HTML, Typst or PDF out. Runs the built-in plugins (core and render) and registers every built-in theme. HTML defaults to `paper`, Typst/PDF to `simple`; theme variables, an extra themes directory, the parse mode and the `include` root are options.
 - `Document` (AST plus diagnostics), `Format` (by file extension), and one `Error` type.
-- Re-exports `markplus::plugins` (`markplus_plugins`) and `markplus::themes` (`markplus_render::themes`).
+- `markplus::plugins`: callout, tabs, columns, code, toc, inline styles, tooltip, mermaid and include, for HTML and Typst. Re-exports `markplus::themes` (`markplus_render::themes`).
 - `pdf` feature (default): PDF output with the embedded fallback fonts.
 - `Pipeline::convert_with` (wikilink extension).
 - PDF images: `Document::base_dir` (set by `parse_file` / `load`) is the image directory for PDF output (else `PipelineOptions::root_dir`). `render_pdf_with_warnings` / `render_with_warnings` return renderer warnings as diagnostics (`pdf.image_missing`, `pdf.typst`); `compile_file` appends them to the returned document, and `mpc` prints them. With `PipelineOptions::root_dir` above the document, images resolve from the document's directory and may come from anywhere under the root (`../shared/p.png`); a root that does not contain the document is ignored for images.
@@ -43,7 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `mpc render` / `mpc compile` use themes: `--theme` (HTML), `--pdf-theme` (Typst/PDF) and `--themes-dir` replace `--template` and `--templates-dir` (the `.tera` templates are gone). Warnings go to stderr.
 
 ### Removed
-- The `markplus_include` crate and the `markplus::include` module: use the `include` plugin in `markplus_plugins` (registered by `Pipeline`).
+- The `markplus_include` crate and the `markplus::include` module: use the `include` plugin in `markplus::plugins` (registered by `Pipeline`).
 
 ## [0.1.1] - 2026-07-16
 

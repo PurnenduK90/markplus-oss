@@ -9,15 +9,11 @@ program.
 
 ```mermaid
 flowchart TD
-  facade["markplus<br/>facade: Pipeline + mpc CLI"]
+  facade["markplus<br/>Pipeline + mpc CLI<br/>built-in plugins"]
   core["markplus_core<br/>Markdown → AST<br/>native + WASM"]
-  plugins["markplus_plugins<br/>core + render plugin halves"]
   render["markplus_render<br/>AST → HTML / Typst → PDF<br/>built-in themes"]
   facade --> core
-  facade --> plugins
   facade --> render
-  plugins --> core
-  plugins --> render
 ```
 
 Arrows point from a crate to the crates it depends on.
@@ -26,8 +22,7 @@ Arrows point from a crate to the crates it depends on.
 |---|---|---|
 | [`markplus_core`](https://github.com/PurnenduK90/markplus-core/blob/main/README.md) | — | Parse Markdown into the AST (JSON); run core plugins; convert legacy syntax; write canonical Markdown. No rendering. Runs natively and as WebAssembly |
 | [`markplus_render`](https://github.com/PurnenduK90/markplus-render/blob/main/README.md) | — (reads core's AST JSON) | Turn an AST into HTML or Typst source, through themes (MiniJinja templates; four are built in, folders add more) and render plugins; compile Typst to PDF (`pdf` feature) |
-| [`markplus_plugins`](https://github.com/PurnenduK90/markplus-plugins/blob/main/README.md) | core, render | The everyday extensions: callout, tabs, columns, code, toc, inline styles, tooltip, mermaid, wavedrom, include |
-| [`markplus`](../../README.md) | all three | `Pipeline`, which wires them together with sensible defaults, and the `mpc` CLI |
+| [`markplus`](../../README.md) | core, render | `Pipeline`, which wires them together with sensible defaults, the `mpc` CLI, and the [built-in plugins](../plugins.md) |
 | [`markplus-spec-tests`](https://github.com/PurnenduK90/markplus-spec-tests/blob/main/README.md) | — | Shared conformance examples and AST fixtures (development only) |
 
 Two design rules shape this split:
@@ -37,7 +32,8 @@ Two design rules shape this split:
   `mpc core` prints. You can parse in one process (or in a browser, with the
   WASM build) and render in another, or write your own renderer.
 - **Core never renders, render never parses.** Anything that needs both,
-  like a callout, is a plugin with two halves.
+  like a callout, is a plugin with two halves. That is why the built-in
+  plugins are in `markplus`, the one crate above both.
 
 ## The pipeline
 
@@ -83,8 +79,8 @@ nodes → write canonical Markdown. Plugins do not run.
 |---|---|---|
 | Change colours, fonts, spacing | Front matter `theme:` or `--var` | [Themes](https://github.com/PurnenduK90/markplus-render/blob/main/docs/themes.md#variables) |
 | Change page layout or markup | Theme (`theme.toml` + templates) | [Creating a theme](https://github.com/PurnenduK90/markplus-themes/blob/main/docs/creating-a-theme.md) |
-| Add a directive, widget or code language | Render plugin (and maybe a core plugin) | [Creating a plugin](https://github.com/PurnenduK90/markplus-plugins/blob/main/docs/creating-a-plugin.md) |
-| Rewrite the AST before rendering | Core plugin | [Creating a plugin](https://github.com/PurnenduK90/markplus-plugins/blob/main/docs/creating-a-plugin.md) |
+| Add a directive, widget or code language | Render plugin (and maybe a core plugin) | [Creating a plugin](../creating-a-plugin.md) |
+| Rewrite the AST before rendering | Core plugin | [Creating a plugin](../creating-a-plugin.md) |
 | Use MarkPlus from Rust | `markplus::Pipeline` | [Library usage](../../README.md#library-usage) |
 | Use MarkPlus in a browser | `markplus_core` (WASM) + render (WASM) | [Core usage §7](https://github.com/PurnenduK90/markplus-core/blob/main/docs/usage.md), [Render usage §6](https://github.com/PurnenduK90/markplus-render/blob/main/docs/usage.md) |
 | Build your own renderer | Read the AST JSON | [AST reference](https://github.com/PurnenduK90/markplus-core/blob/main/docs/ast-reference.md) |
@@ -104,4 +100,4 @@ MarkPlus is built to render documents you did not write:
 - Parsing is linear and depth-capped, so hostile input cannot exhaust the
   stack or take quadratic time.
 
-Details: [plugins security notes](https://github.com/PurnenduK90/markplus-plugins/blob/main/README.md#security-notes).
+Details: [plugins security notes](../plugins.md#security-notes).
