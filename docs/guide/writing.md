@@ -56,7 +56,7 @@ theme:
 - `title`, `subtitle`, `author`, `date`, `description` and `tags` are read
   by the page templates (title block, `<title>`, PDF cover page).
 - `theme:` sets theme variables for this document; see the
-  [themes guide](https://github.com/PurnenduK90/markplus-themes/blob/main/README.md#variables) for the list.
+  [themes guide](https://github.com/PurnenduK90/markplus-render/blob/main/docs/themes.md#variables) for the list.
   `mpc … --var key=value` overrides them.
 - Any other keys are kept in the AST (`meta`) for your own tools.
 

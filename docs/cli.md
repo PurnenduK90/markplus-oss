@@ -294,7 +294,8 @@ ignored.
 **Your own themes.** Pass `--themes-dir DIR`, where each theme lives in
 `DIR/<name>/theme.toml`. A theme with the same name as a built-in one
 replaces it. A theme can `extends` a built-in theme and override only some of
-its templates. See
+its templates. The [`markplus-themes`](https://github.com/PurnenduK90/markplus-themes)
+repository has examples to copy and a sample document. See
 [`markplus-themes/docs/creating-a-theme.md`](https://github.com/PurnenduK90/markplus-themes/blob/main/docs/creating-a-theme.md)
 and the template variables in
 [`markplus-render/docs/template-context.md`](https://github.com/PurnenduK90/markplus-render/blob/main/docs/template-context.md).

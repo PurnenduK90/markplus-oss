@@ -1878,7 +1878,6 @@ dependencies = [
  "markplus_core",
  "markplus_plugins",
  "markplus_render",
- "markplus_themes",
  "serde_json",
  "tempfile",
 ]
@@ -1916,16 +1915,9 @@ dependencies = [
  "toml",
  "typst",
  "typst-as-lib",
+ "typst-assets",
  "typst-kit",
  "typst-pdf",
-]
-
-[[package]]
-name = "markplus_themes"
-version = "0.1.0"
-dependencies = [
- "markplus_render",
- "typst-assets",
 ]
 
 [[package]]

@@ -22,9 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [2.0.0] - 2026-12-04
 
 ### Added
-- `markplus::Pipeline` and `PipelineOptions` (TASK-CLI-01): Markdown or AST JSON in; AST JSON, canonical Markdown, HTML, Typst or PDF out. Runs the `markplus_plugins` defaults (core and render) and registers every `markplus_themes` theme. HTML defaults to `paper`, Typst/PDF to `simple`; theme variables, an extra themes directory, the parse mode and the `include` root are options.
+- `markplus::Pipeline` and `PipelineOptions` (TASK-CLI-01): Markdown or AST JSON in; AST JSON, canonical Markdown, HTML, Typst or PDF out. Runs the `markplus_plugins` defaults (core and render) and registers every built-in theme. HTML defaults to `paper`, Typst/PDF to `simple`; theme variables, an extra themes directory, the parse mode and the `include` root are options.
 - `Document` (AST plus diagnostics), `Format` (by file extension), and one `Error` type.
-- Re-exports `markplus::plugins` (`markplus_plugins`) and `markplus::themes` (`markplus_themes`).
+- Re-exports `markplus::plugins` (`markplus_plugins`) and `markplus::themes` (`markplus_render::themes`).
 - `pdf` feature (default): PDF output with the embedded fallback fonts.
 - `Pipeline::convert_with` (wikilink extension).
 - PDF images: `Document::base_dir` (set by `parse_file` / `load`) is the image directory for PDF output (else `PipelineOptions::root_dir`). `render_pdf_with_warnings` / `render_with_warnings` return renderer warnings as diagnostics (`pdf.image_missing`, `pdf.typst`); `compile_file` appends them to the returned document, and `mpc` prints them. With `PipelineOptions::root_dir` above the document, images resolve from the document's directory and may come from anywhere under the root (`../shared/p.png`); a root that does not contain the document is ignored for images.

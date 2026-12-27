@@ -402,7 +402,7 @@ impl Document {
 
 /// The batteries-included MarkPlus pipeline: `markplus_core` parsing with
 /// the default core plugins, then `markplus_render` with the default render
-/// plugins and every `markplus_themes` theme (plus the render `default`).
+/// plugins and every built-in theme (`markplus_render::themes`).
 ///
 /// ```
 /// let pipeline = markplus::Pipeline::new()?;
@@ -448,7 +448,7 @@ impl Pipeline {
             core_plugins.register(SharedCorePlugin(Arc::clone(plugin)));
         }
 
-        let mut builder = markplus_themes::register_default_themes(RenderEngine::builder());
+        let mut builder = markplus_render::themes::register_default_themes(RenderEngine::builder());
         if options.plugins {
             builder = markplus_plugins::register_default_render_plugins(builder);
         }
