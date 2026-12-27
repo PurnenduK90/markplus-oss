@@ -5,54 +5,38 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.0.0]
 
-### Changed
-- The built-in plugins are part of this crate, as `markplus::plugins`. The separate `markplus_plugins` crate, which was never published, is gone, and so are its features: every plugin is always built in.
-- Diagrams are written as directives, `:::mermaid`; fences are for code. `mpc convert` rewrites ```` ```mermaid ```` fences, which still render.
-- HTML written in a document is shown as text in HTML output instead of being passed through (`markplus_render`). `mpc convert` rewrites the common tags as MarkPlus syntax, including `<details>`, aligned blocks, images, links and videos.
-- Math is typeset in HTML, as MathML without any script. It was shown as LaTeX source.
-- PDF math supports the same LaTeX as HTML, including matrices, `cases`, `aligned`, `array`, `\left…\right`, accents, braces, colours and many more symbols. Formulas with these showed as source.
-- Task lists have no bullet next to the checkbox in HTML.
-- `mpc convert` closes nested blocks by name (`:::/tabs`); it added colons to the outer block before.
-- Image `width` / `height` apply in PDF too.
-- Minimum supported Rust version declared: 1.89, needed by Typst 0.14.
+The first release with HTML and PDF output. The last version on crates.io, 0.1.0, could only print the AST.
 
 ### Added
-- WaveDrom timing diagrams (`:::wavedrom`), in HTML and PDF.
-- `:::align`, `:::video` (a file, YouTube or Vimeo; a link in PDF), `:[text]{u}` and `:[]{br}`.
-- The library builds for `wasm32-unknown-unknown` with `default-features = false`.
-- `PipelineOptions::with_core_plugin` / `with_render_plugin` (and `CustomPlugins`): register your own core and render plugins after the defaults; a plugin with a default's name replaces it. Example binary: `examples/custom_plugin.rs`.
-
-### Fixed
-- Deeply nested brackets in a `:::wavedrom` diagram or in a Mermaid `%%{init: …}%%` line overflowed the stack and ended the program. They now give a `render_failed` warning.
-- Relative image paths in included Markdown are resolved from the included file; they were not found before.
-
-## [2.0.0] - 2026-12-04
-
-### Added
-- `markplus::Pipeline` and `PipelineOptions` (TASK-CLI-01): Markdown or AST JSON in; AST JSON, canonical Markdown, HTML, Typst or PDF out. Runs the built-in plugins (core and render) and registers every built-in theme. HTML defaults to `paper`, Typst/PDF to `simple`; theme variables, an extra themes directory, the parse mode and the `include` root are options.
-- `Document` (AST plus diagnostics), `Format` (by file extension), and one `Error` type.
-- `markplus::plugins`: callout, tabs, columns, code, toc, inline styles, tooltip, mermaid and include, for HTML and Typst. Re-exports `markplus::themes` (`markplus_render::themes`).
-- `pdf` feature (default): PDF output with the embedded fallback fonts.
-- `Pipeline::convert_with` (wikilink extension).
-- PDF images: `Document::base_dir` (set by `parse_file` / `load`) is the image directory for PDF output (else `PipelineOptions::root_dir`). `render_pdf_with_warnings` / `render_with_warnings` return renderer warnings as diagnostics (`pdf.image_missing`, `pdf.typst`); `compile_file` appends them to the returned document, and `mpc` prints them. With `PipelineOptions::root_dir` above the document, images resolve from the document's directory and may come from anywhere under the root (`../shared/p.png`); a root that does not contain the document is ignored for images.
-- `mpc core|render|compile --root DIR`: project root for includes and PDF images.
-- `mpc` CLI (TASK-CLI-02):
-  - `mpc core [--compat|--strict] [--pretty] [--validate] [-o FILE]`;
-  - `mpc convert [-o FILE | --in-place | --check] [--wikilink-ext EXT]`;
-  - `mpc render <in.md|in.json> <out.{html,typ,pdf,md}>` and `mpc compile <in.md> <out.{json,md,html,typ,pdf}>` with `--theme`, `--pdf-theme`, `--themes-dir`, `--var KEY=VALUE`;
-  - `mpc themes list [--themes-dir DIR]`, `mpc plugins list`;
-  - exit codes `0` / `1` (error, failed check) / `2` (usage, Typst compile).
+- **`mpc` commands** ([reference](docs/cli.md)):
+  - `mpc render` and `mpc compile` write HTML, Typst, PDF, AST JSON or canonical Markdown, chosen by the output file's extension. Options: `--theme`, `--pdf-theme`, `--themes-dir`, `--var KEY=VALUE` and `--root`.
+  - `mpc convert` rewrites existing Markdown in MarkPlus syntax: alerts, wikilinks, diagram fences and the common HTML tags. `--check` only reports, `--in-place` changes the file.
+  - `mpc core` has `--compat`, `--strict`, `--validate`, `--root` and `-o`.
+  - `mpc themes list` and `mpc plugins list`.
+  - Exit codes: `0`, `1` (error or failed check) and `2` (wrong usage or a Typst error).
+- **Built-in plugins** ([guide](docs/plugins.md)), for HTML and PDF, always included: callout, tabs, columns, align, video, code, toc, inline styles, tooltip, mermaid, wavedrom and include. Video is a link in PDF.
+- **Diagrams**: `:::mermaid` and `:::wavedrom` are drawn as SVG, without a browser or scripts.
+- **Math** is typeset in HTML (as MathML, without scripts) and in PDF, from the same LaTeX, including matrices, `cases` and `aligned`.
+- **Themes**: `paper` and `docs` for HTML, `simple` and `report` for PDF, and your own from a folder.
+- **PDF** output needs no installed fonts. Images are read from the document's folder, or anywhere under `--root`; a missing image gives a warning.
+- **Library**: `Pipeline` and `PipelineOptions` do what `mpc` does, with `Document`, `Format` and one `Error` type. `with_core_plugin` and `with_render_plugin` add your own plugins; one with a built-in plugin's name replaces it. See `examples/custom_plugin.rs`.
+- The library builds for `wasm32-unknown-unknown` with `default-features = false`. There, `include` is left out and diagrams are shown as source.
 
 ### Changed
-- Depends on `markplus_core` 2.0 and `markplus_render` 0.2 (MiniJinja themes); edition 2024.
-- `mpc render` / `mpc compile` use themes: `--theme` (HTML), `--pdf-theme` (Typst/PDF) and `--themes-dir` replace `--template` and `--templates-dir` (the `.tera` templates are gone). Warnings go to stderr.
+- The executable is `mpc`; in 0.1.0 it was `markplus-oss`.
+- Depends on `markplus_core` 2.0, with AST schema v2.0, and on `markplus_render` 0.2.
+- HTML written in a document is shown as text, not passed through. `mpc convert` rewrites the common tags.
+- The licence is Apache-2.0; 0.1.0 was "MIT OR Apache-2.0".
+- Edition 2024. Minimum supported Rust version declared: 1.89.
 
 ### Removed
-- The `markplus_include` crate and the `markplus::include` module: use the `include` plugin in `markplus::plugins` (registered by `Pipeline`).
+- Only for users of the repository, as these were never on crates.io: the `markplus_include` crate and `markplus::include` (now the `include` plugin), and `--template` / `--templates-dir` with `.tera` templates (now themes).
 
 ## [0.1.1] - 2026-07-16
+
+Not published on crates.io.
 
 ### Added
 - Upgraded the underlying `markplus_core` dependency to v1.1.0 (now v1.2.0 compatibility layer), unlocking native `yaml` data parsing, new `:::` directives, and AST JSON schema `v1.2` support.
