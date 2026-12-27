@@ -115,10 +115,14 @@ $$
 $$
 ```
 
-In PDF, the LaTeX is translated to Typst math and typeset; a formula it
-cannot translate is shown as source. In HTML, math is left as LaTeX (in
-`<span class="math-inline">` / `<p class="math-block">`, with the `$`
-delimiters) for KaTeX or MathJax to typeset if you add one to the page.
+Math is typeset in both HTML and PDF. HTML pages use MathML, which browsers
+draw themselves, so they need no script and no network. Fractions, roots, sums,
+integrals and the usual symbols work in both. Environments such as `pmatrix`,
+`cases` and `aligned` work in HTML only for now; a PDF shows their source.
+
+A formula that cannot be translated is shown as its source. That includes
+`\newcommand` and other macros, `\boxed`, `\tag`, `%` comments, and very long
+or deeply nested formulas.
 
 ## Attributes
 
