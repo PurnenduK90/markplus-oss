@@ -1,0 +1,138 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push replaces the run of an older one.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # The sibling repositories are taken from the same branch, or from their
+  # default branch if they do not have it.
+  BRANCH: ${{ github.base_ref || github.ref_name }}
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Path dependencies are sibling checkouts.
+      - name: Check out the sibling repositories
+        shell: bash
+        run: |
+          for repo in markplus-core markplus-render; do
+            url="https://github.com/PurnenduK90/$repo.git"
+            git clone --depth 1 --branch "$BRANCH" "$url" "../$repo" ||
+              git clone --depth 1 "$url" "../$repo"
+          done
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Formatting
+        run: cargo fmt --check
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Clippy, WebAssembly (no CLI or PDF)
+        run: cargo clippy --locked --target wasm32-unknown-unknown --no-default-features --lib -- -D warnings
+
+      - name: Documentation
+        run: cargo doc --locked --no-deps --lib
+        env:
+          RUSTDOCFLAGS: -D warnings
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # Path dependencies are sibling checkouts.
+      - name: Check out the sibling repositories
+        shell: bash
+        run: |
+          for repo in markplus-core markplus-render; do
+            url="https://github.com/PurnenduK90/$repo.git"
+            git clone --depth 1 --branch "$BRANCH" "$url" "../$repo" ||
+              git clone --depth 1 "$url" "../$repo"
+          done
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Tests
+        run: cargo test --locked --no-fail-fast
+
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Path dependencies are sibling checkouts.
+      - name: Check out the sibling repositories
+        shell: bash
+        run: |
+          for repo in markplus-core markplus-render; do
+            url="https://github.com/PurnenduK90/$repo.git"
+            git clone --depth 1 --branch "$BRANCH" "$url" "../$repo" ||
+              git clone --depth 1 "$url" "../$repo"
+          done
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+
+      - name: At least 85% of lines are tested
+        run: cargo llvm-cov --locked --fail-under-lines 85
+
+  minimum-rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Path dependencies are sibling checkouts.
+      - name: Check out the sibling repositories
+        shell: bash
+        run: |
+          for repo in markplus-core markplus-render; do
+            url="https://github.com/PurnenduK90/$repo.git"
+            git clone --depth 1 --branch "$BRANCH" "$url" "../$repo" ||
+              git clone --depth 1 "$url" "../$repo"
+          done
+
+      # `rust-version` in Cargo.toml.
+      - uses: dtolnay/rust-toolchain@1.89
+
+      - uses: Swatinem/rust-cache@v2
+
+      - run: cargo check --locked --all-targets
+
+# To add once markplus_core 2.0 and markplus_render 0.2 are on crates.io:
+# `cargo package --locked`, which needs them there.

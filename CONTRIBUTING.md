@@ -4,7 +4,7 @@ Thank you for contributing to the `markplus` CLI and facade library! To ensure a
 
 ## Developer Checklist
 
-Before committing your changes, please run the following commands in the workspace root to ensure everything is formatted, linted, tested, and compiles correctly.
+Before committing your changes, clone [`markplus-core`](https://github.com/PurnenduK90/markplus-core) and [`markplus-render`](https://github.com/PurnenduK90/markplus-render) next to this repository, on the same branch (`dev` for new work), and run the following commands here to ensure everything is formatted, linted, tested, and compiles correctly.
 
 ### 1. Format Code
 Ensure your code complies with the standard Rust formatting style.
@@ -15,7 +15,8 @@ cargo fmt
 ### 2. Linting (Clippy)
 Run Clippy to catch common mistakes and improve your Rust code.
 ```bash
-cargo clippy -- -D warnings
+cargo clippy --all-targets -- -D warnings
+cargo clippy --target wasm32-unknown-unknown --no-default-features --lib -- -D warnings
 ```
 
 ### 3. Run Tests
@@ -29,6 +30,8 @@ Ensure that the `mpc` binary builds successfully.
 ```bash
 cargo build --release
 ```
+
+GitHub runs all of this on every pull request, with the tests on Linux, Windows and macOS. It also checks that at least 85% of lines are tested (`cargo llvm-cov`) and that the code builds with Rust 1.89.
 
 ## Submitting a Pull Request
 1. Ensure all the steps above complete without errors.
