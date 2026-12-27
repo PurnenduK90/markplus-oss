@@ -116,9 +116,15 @@ $$
 ```
 
 Math is typeset in both HTML and PDF. HTML pages use MathML, which browsers
-draw themselves, so they need no script and no network. Fractions, roots, sums,
-integrals and the usual symbols work in both. Environments such as `pmatrix`,
-`cases` and `aligned` work in HTML only for now; a PDF shows their source.
+draw themselves, so they need no script and no network. Both read LaTeX the
+same way: fractions, roots, sums, integrals, accents, fonts, colours and
+environments such as `pmatrix`, `cases`, `aligned` and `array`:
+
+```markdown
+$$
+f(x) = \begin{cases} 1 & \text{if } x < 0 \\ 0 & \text{otherwise} \end{cases}
+$$
+```
 
 A formula that cannot be translated is shown as its source. That includes
 `\newcommand` and other macros, `\boxed`, `\tag`, `%` comments, and very long

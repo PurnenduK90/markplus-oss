@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Diagrams are written as directives, `:::mermaid`; fences are for code. `mpc convert` rewrites ```` ```mermaid ```` fences, which still render.
 - HTML written in a document is shown as text in HTML output instead of being passed through (`markplus_render`). `mpc convert` rewrites the common tags as MarkPlus syntax, including `<details>`, aligned blocks, images, links and videos.
 - Math is typeset in HTML, as MathML without any script. It was shown as LaTeX source.
+- PDF math supports the same LaTeX as HTML, including matrices, `cases`, `aligned`, `array`, `\left…\right`, accents, braces, colours and many more symbols. Formulas with these showed as source.
 - Task lists have no bullet next to the checkbox in HTML.
 - `mpc convert` closes nested blocks by name (`:::/tabs`); it added colons to the outer block before.
 - Image `width` / `height` apply in PDF too.
