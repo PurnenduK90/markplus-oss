@@ -8,11 +8,11 @@ one syntax:
 | Shape | Used for | Example |
 |---|---|---|
 | `{ … }` after an element | Attributes: id, classes, options | `## Setup {#setup .wide}` |
-| `:::name` … `:::` | Block containers (directives) | `:::warning` … `:::` |
+| `:::name` … `:::/name` | Block containers (directives) | `:::warning` … `:::` |
 | `:[text]{name}` | Inline widgets | `:[Ctrl+C]{kbd}` |
 
 The exact grammar and the AST each construct produces are in the
-[parsing specification](../../../markplus-core/docs/parsing-spec.md). This
+[parsing specification](https://github.com/PurnenduK90/markplus-core/blob/main/docs/parsing-spec.md). This
 page is the author's view.
 
 ## Contents
@@ -56,7 +56,7 @@ theme:
 - `title`, `subtitle`, `author`, `date`, `description` and `tags` are read
   by the page templates (title block, `<title>`, PDF cover page).
 - `theme:` sets theme variables for this document; see the
-  [themes guide](../../../markplus-themes/README.md#variables) for the list.
+  [themes guide](https://github.com/PurnenduK90/markplus-themes/blob/main/README.md#variables) for the list.
   `mpc … --var key=value` overrides them.
 - Any other keys are kept in the AST (`meta`) for your own tools.
 
@@ -173,23 +173,42 @@ A collapsible callout, closed until clicked.
 
 The body is ordinary MarkPlus: lists, code, even other directives.
 
+### Closing and nesting
+
+`:::/name` closes the block called `name`. A plain `:::` closes the most
+recently opened block, which is enough when nothing is nested. With blocks
+inside blocks, close the outer one by name:
+
+```markdown
+:::callout {title="Outer"}
+Some text.
+
+:::align {to=center}
+Centred text.
+:::/align
+
+More text.
+:::/callout
+```
+
+Every block needs its own closing line, inner blocks first. If one is missing,
+MarkPlus does not guess: it warns, and shows the unclosed opening line as text.
+
 ## Tabs
 
 ```markdown
-::::tabs
+:::tabs
 :::tab {title=Rust}
 `cargo add markplus`
 :::
 :::tab {title=Python selected}
 `pip install markplus`
 :::
-::::
+:::/tabs
 ```
 
 - Each `:::tab` needs a `title`. `selected` picks the tab shown first.
-- The outer directive uses **four** colons so the inner `:::` closers do not
-  close it. The rule: a closer closes the innermost open directive and needs
-  at least as many colons as its opener.
+- Close each `:::tab` before the next one, then the group with `:::/tabs`.
 - In HTML the tabs are keyboard accessible and work without JavaScript
   (all panels are then shown one after another). In PDF each tab is a titled
   section.
@@ -197,14 +216,14 @@ The body is ordinary MarkPlus: lists, code, even other directives.
 ## Columns
 
 ```markdown
-::::columns {gap=2em}
+:::columns {gap=2em}
 :::col {width=30%}
 Narrow left column.
 :::
 :::col
 Wide right column.
 :::
-::::
+:::/columns
 ```
 
 Without `:::col` children, `---` separates the columns:

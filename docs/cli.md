@@ -97,7 +97,7 @@ mpc core: 1 warning(s) in strict mode
 ```
 
 Run [`mpc convert`](#mpc-convert) to fix them. The AST format is described
-in [`markplus-core/docs/ast-reference.md`](../../markplus-core/docs/ast-reference.md).
+in [`markplus-core/docs/ast-reference.md`](https://github.com/PurnenduK90/markplus-core/blob/main/docs/ast-reference.md).
 
 ### `mpc convert`
 
@@ -127,7 +127,7 @@ mpc convert notes.md --wikilink-ext .html  # [[My Page]] -> [My Page](my-page.ht
 ```
 
 What gets rewritten (full rules in
-[`markplus-core/docs/parsing-spec.md`](../../markplus-core/docs/parsing-spec.md) §6):
+[`markplus-core/docs/parsing-spec.md`](https://github.com/PurnenduK90/markplus-core/blob/main/docs/parsing-spec.md) §6):
 
 | Legacy | Canonical |
 |---|---|
@@ -247,7 +247,7 @@ Render plugins:
 
 `fenced` entries are the code-block languages that get highlighting.
 `(no language)` handles a fence with no language. To write your own plugin,
-see [`markplus-plugins/docs/creating-a-plugin.md`](../../markplus-plugins/docs/creating-a-plugin.md).
+see [`markplus-plugins/docs/creating-a-plugin.md`](https://github.com/PurnenduK90/markplus-plugins/blob/main/docs/creating-a-plugin.md).
 
 ---
 
@@ -295,9 +295,9 @@ ignored.
 `DIR/<name>/theme.toml`. A theme with the same name as a built-in one
 replaces it. A theme can `extends` a built-in theme and override only some of
 its templates. See
-[`markplus-themes/docs/creating-a-theme.md`](../../markplus-themes/docs/creating-a-theme.md)
+[`markplus-themes/docs/creating-a-theme.md`](https://github.com/PurnenduK90/markplus-themes/blob/main/docs/creating-a-theme.md)
 and the template variables in
-[`markplus-render/docs/template-context.md`](../../markplus-render/docs/template-context.md).
+[`markplus-render/docs/template-context.md`](https://github.com/PurnenduK90/markplus-render/blob/main/docs/template-context.md).
 
 **Variables.** Themes read variables such as `accent` or `show_toc`. Set them
 in two places; when both set a key, the command line wins:

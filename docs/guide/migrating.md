@@ -46,7 +46,7 @@ mpc convert: warning [normalize.html_kept] at 120..158: …
 MarkPlus does not support HTML in documents. Kept HTML shows up as plain text
 in HTML output and is left out of PDFs, so replace it by hand: a `<table>` with
 a Markdown table, for example, or a `<div class="…">` with a directive. For
-anything else, write a [plugin](../../../markplus-plugins/docs/creating-a-plugin.md).
+anything else, write a [plugin](https://github.com/PurnenduK90/markplus-plugins/blob/main/docs/creating-a-plugin.md).
 
 ## Try it on one file
 
@@ -122,6 +122,6 @@ mpc compile book.md book.flat.md
 ## See also
 
 - [Writing MarkPlus](writing.md): the canonical syntax.
-- [Parsing specification §6](../../../markplus-core/docs/parsing-spec.md#6-compat--canonical-normalization-mpc-convert):
+- [Parsing specification §6](https://github.com/PurnenduK90/markplus-core/blob/main/docs/parsing-spec.md#6-compat--canonical-normalization-mpc-convert):
   the exact conversion rules and round-trip guarantee.
 - [`mpc convert` reference](../cli.md#mpc-convert).

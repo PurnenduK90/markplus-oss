@@ -4,11 +4,11 @@
 name = "markplus"
 version = "2.0.0"
 edition = "2024"
+rust-version = "1.89"
 authors = ["Purnendu Kumar <purnendu@kumargaur.com>"]
 description = "MarkPlus Community Edition - facade library (markplus::Pipeline) and mpc CLI bundling markplus_core, markplus_render, markplus_plugins and markplus_themes"
 license = "Apache-2.0"
-repository = "https://github.com/markplus/markplus-oss"
-homepage = "https://github.com/markplus/markplus-oss"
+repository = "https://github.com/PurnenduK90/markplus-oss"
 documentation = "https://docs.rs/markplus"
 readme = "README.md"
 keywords = ["markdown", "cli", "markplus", "renderer", "ast"]
@@ -27,7 +27,7 @@ clap = { version = "4", features = ["derive"], optional = true }
 markplus_core = { version = "2.0.0", path = "../markplus-core" }
 markplus_render = { version = "0.2.0", path = "../markplus-render", default-features = false }
 markplus_plugins = { version = "0.1.0", path = "../markplus-plugins" }
-markplus_themes = { package = "markplus-themes", version = "0.1.0", path = "../markplus-themes", default-features = false }
+markplus_themes = { version = "0.1.0", path = "../markplus-themes", default-features = false }
 serde_json = "1.0"
 
 [dev-dependencies]

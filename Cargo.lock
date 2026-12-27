@@ -1875,20 +1875,12 @@ name = "markplus"
 version = "2.0.0"
 dependencies = [
  "clap",
- "markplus-themes",
  "markplus_core",
  "markplus_plugins",
  "markplus_render",
+ "markplus_themes",
  "serde_json",
  "tempfile",
-]
-
-[[package]]
-name = "markplus-themes"
-version = "0.1.0"
-dependencies = [
- "markplus_render",
- "typst-assets",
 ]
 
 [[package]]
@@ -1926,6 +1918,14 @@ dependencies = [
  "typst-as-lib",
  "typst-kit",
  "typst-pdf",
+]
+
+[[package]]
+name = "markplus_themes"
+version = "0.1.0"
+dependencies = [
+ "markplus_render",
+ "typst-assets",
 ]
 
 [[package]]
@@ -2314,9 +2314,9 @@ checksum = "5be167a7af36ee22fe3115051bc51f6e6c7054c9348e28deb4f49bd6f705a315"
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pkg-config"
@@ -3155,9 +3155,9 @@ dependencies = [
 
 [[package]]
 name = "spin"
-version = "0.9.8"
+version = "0.9.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6980e8d7511241f8acf4aebddbb1ff938df5eebe98691418c4468d0b72a96a67"
+checksum = "3763264f6b73151db08c50ff20d7d8a0b8796e021cdea7ceedad07b80155fa0e"
 
 [[package]]
 name = "stable_deref_trait"

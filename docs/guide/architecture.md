@@ -27,12 +27,12 @@ Arrows point from a crate to the crates it depends on.
 
 | Crate | Depends on | Responsibility |
 |---|---|---|
-| [`markplus_core`](../../../markplus-core/README.md) | — | Parse Markdown into the AST (JSON); run core plugins; convert legacy syntax; write canonical Markdown. No rendering. Runs natively and as WebAssembly |
-| [`markplus_render`](../../../markplus-render/README.md) | — (reads core's AST JSON) | Turn an AST into HTML or Typst source, through themes (MiniJinja templates) and render plugins; compile Typst to PDF (`pdf` feature) |
-| [`markplus_plugins`](../../../markplus-plugins/README.md) | core, render | The everyday extensions: callout, tabs, columns, code, toc, inline styles, tooltip, mermaid, wavedrom, include |
-| [`markplus_themes`](../../../markplus-themes/README.md) | render | The bundled themes and embedded PDF fonts |
+| [`markplus_core`](https://github.com/PurnenduK90/markplus-core/blob/main/README.md) | — | Parse Markdown into the AST (JSON); run core plugins; convert legacy syntax; write canonical Markdown. No rendering. Runs natively and as WebAssembly |
+| [`markplus_render`](https://github.com/PurnenduK90/markplus-render/blob/main/README.md) | — (reads core's AST JSON) | Turn an AST into HTML or Typst source, through themes (MiniJinja templates) and render plugins; compile Typst to PDF (`pdf` feature) |
+| [`markplus_plugins`](https://github.com/PurnenduK90/markplus-plugins/blob/main/README.md) | core, render | The everyday extensions: callout, tabs, columns, code, toc, inline styles, tooltip, mermaid, wavedrom, include |
+| [`markplus_themes`](https://github.com/PurnenduK90/markplus-themes/blob/main/README.md) | render | The bundled themes and embedded PDF fonts |
 | [`markplus`](../../README.md) | all four | `Pipeline`, which wires them together with sensible defaults, and the `mpc` CLI |
-| [`markplus-spec-tests`](../../../markplus-spec-tests/README.md) | — | Shared conformance examples and AST fixtures (development only) |
+| [`markplus-spec-tests`](https://github.com/PurnenduK90/markplus-spec-tests/blob/main/README.md) | — | Shared conformance examples and AST fixtures (development only) |
 
 Two design rules shape this split:
 
@@ -61,7 +61,7 @@ flowchart TD
    linear in time and memory, and records the byte range of every node.
    Problems are *diagnostics* (warnings with a code and range), not errors;
    only invalid front matter (or a failing core plugin) stops a parse.
-   [Developer guide](../../../markplus-core/docs/developer-guide.md).
+   [Developer guide](https://github.com/PurnenduK90/markplus-core/blob/main/docs/developer-guide.md).
 2. **Core plugins** transform the AST: `include` splices in other files,
    `callout` turns `:::tip` and `> [!TIP]` into `callout` directives,
    `mermaid` and `wavedrom` render diagrams to SVG, `toc` collects the headings. A plugin
@@ -74,7 +74,7 @@ flowchart TD
 4. **Page template.** The theme's MiniJinja template receives the body, the
    front matter, the table of contents, the theme variables and the assets,
    and produces the page. Themes can extend another theme and override only
-   some templates. [Template context](../../../markplus-render/docs/template-context.md).
+   some templates. [Template context](https://github.com/PurnenduK90/markplus-render/blob/main/docs/template-context.md).
 5. **PDF.** Typst source is compiled in process with embedded fonts and the
    document's local images. No external tools, no network.
 
@@ -85,13 +85,13 @@ nodes → write canonical Markdown. Plugins do not run.
 
 | You want to… | Write a… | Guide |
 |---|---|---|
-| Change colours, fonts, spacing | Front matter `theme:` or `--var` | [Themes](../../../markplus-themes/README.md#variables) |
-| Change page layout or markup | Theme (`theme.toml` + templates) | [Creating a theme](../../../markplus-themes/docs/creating-a-theme.md) |
-| Add a directive, widget or code language | Render plugin (and maybe a core plugin) | [Creating a plugin](../../../markplus-plugins/docs/creating-a-plugin.md) |
-| Rewrite the AST before rendering | Core plugin | [Creating a plugin](../../../markplus-plugins/docs/creating-a-plugin.md) |
+| Change colours, fonts, spacing | Front matter `theme:` or `--var` | [Themes](https://github.com/PurnenduK90/markplus-themes/blob/main/README.md#variables) |
+| Change page layout or markup | Theme (`theme.toml` + templates) | [Creating a theme](https://github.com/PurnenduK90/markplus-themes/blob/main/docs/creating-a-theme.md) |
+| Add a directive, widget or code language | Render plugin (and maybe a core plugin) | [Creating a plugin](https://github.com/PurnenduK90/markplus-plugins/blob/main/docs/creating-a-plugin.md) |
+| Rewrite the AST before rendering | Core plugin | [Creating a plugin](https://github.com/PurnenduK90/markplus-plugins/blob/main/docs/creating-a-plugin.md) |
 | Use MarkPlus from Rust | `markplus::Pipeline` | [Library usage](../../README.md#library-usage) |
-| Use MarkPlus in a browser | `markplus_core` (WASM) + render (WASM) | [Core usage §7](../../../markplus-core/docs/usage.md), [Render usage §6](../../../markplus-render/docs/usage.md) |
-| Build your own renderer | Read the AST JSON | [AST reference](../../../markplus-core/docs/ast-reference.md) |
+| Use MarkPlus in a browser | `markplus_core` (WASM) + render (WASM) | [Core usage §7](https://github.com/PurnenduK90/markplus-core/blob/main/docs/usage.md), [Render usage §6](https://github.com/PurnenduK90/markplus-render/blob/main/docs/usage.md) |
+| Build your own renderer | Read the AST JSON | [AST reference](https://github.com/PurnenduK90/markplus-core/blob/main/docs/ast-reference.md) |
 
 ## Safety
 
@@ -108,4 +108,4 @@ MarkPlus is built to render documents you did not write:
 - Parsing is linear and depth-capped, so hostile input cannot exhaust the
   stack or take quadratic time.
 
-Details: [plugins security notes](../../../markplus-plugins/README.md#security-notes).
+Details: [plugins security notes](https://github.com/PurnenduK90/markplus-plugins/blob/main/README.md#security-notes).

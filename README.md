@@ -27,11 +27,11 @@ cargo install markplus
 
 | Guide | |
 |---|---|
-| [Getting started](docs/guide/getting-started.md) | Install, write a document, render HTML and PDF |
-| [Writing MarkPlus](docs/guide/writing.md) | Every piece of syntax, with examples |
-| [Migrating existing Markdown](docs/guide/migrating.md) | GitHub / Obsidian notes to canonical MarkPlus |
-| [`mpc` CLI reference](docs/cli.md) | Every command and flag |
-| [Architecture](docs/guide/architecture.md) | How the crates fit together |
+| [Getting started](https://github.com/PurnenduK90/markplus-oss/blob/main/docs/guide/getting-started.md) | Install, write a document, render HTML and PDF |
+| [Writing MarkPlus](https://github.com/PurnenduK90/markplus-oss/blob/main/docs/guide/writing.md) | Every piece of syntax, with examples |
+| [Migrating existing Markdown](https://github.com/PurnenduK90/markplus-oss/blob/main/docs/guide/migrating.md) | GitHub / Obsidian notes to canonical MarkPlus |
+| [`mpc` CLI reference](https://github.com/PurnenduK90/markplus-oss/blob/main/docs/cli.md) | Every command and flag |
+| [Architecture](https://github.com/PurnenduK90/markplus-oss/blob/main/docs/guide/architecture.md) | How the crates fit together |
 
 ## CLI Usage
 
@@ -52,7 +52,7 @@ mpc convert notes.md --check                       # CI: is it canonical?
 
 Full reference (every flag, output formats, theme variables, the `--root`
 include sandbox, diagnostics, exit codes and recipes):
-**[docs/cli.md](docs/cli.md)**.
+**[docs/cli.md](https://github.com/PurnenduK90/markplus-oss/blob/main/docs/cli.md)**.
 
 ## Library Usage
 
@@ -98,9 +98,9 @@ replacement themes), `with_root_dir(dir)` (`include` sandbox).
 Your own plugins: `with_core_plugin(plugin)` and
 `with_render_plugin(Arc::new(plugin))` add them after the defaults; one with
 the same name as a default replaces it. See
-[examples/custom_plugin.rs](examples/custom_plugin.rs) (run with
+[examples/custom_plugin.rs](https://github.com/PurnenduK90/markplus-oss/blob/main/examples/custom_plugin.rs) (run with
 `cargo run --example custom_plugin -- in.md out.html`) and the plugin guide,
-[creating-a-plugin.md](../markplus-plugins/docs/creating-a-plugin.md).
+[creating-a-plugin.md](https://github.com/PurnenduK90/markplus-plugins/blob/main/docs/creating-a-plugin.md).
 
 The underlying crates are re-exported as `markplus::{core, render, plugins,
 themes}` for anything the pipeline does not cover.

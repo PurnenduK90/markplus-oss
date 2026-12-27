@@ -51,14 +51,14 @@ fn main() {
 
 ## Install
 
-::::tabs
+:::tabs
 :::tab {title=Cargo}
 `cargo install markplus`
 :::
 :::tab {title=From source}
 `cargo install --path .`
 :::
-::::
+:::/tabs
 ````
 
 ## 3. Render it
@@ -110,6 +110,6 @@ See [Migrating existing Markdown](migrating.md).
 | Learn every piece of syntax, with examples | [Writing MarkPlus](writing.md) |
 | Convert GitHub / Obsidian notes | [Migrating existing Markdown](migrating.md) |
 | See every command and flag | [`mpc` CLI reference](../cli.md) |
-| Change colours, fonts, layout | [Themes](../../../markplus-themes/README.md) |
+| Change colours, fonts, layout | [Themes](https://github.com/PurnenduK90/markplus-themes/blob/main/README.md) |
 | Use MarkPlus from Rust | [Library usage](../../README.md#library-usage) |
 | Understand how the pieces fit | [Architecture](architecture.md) |
