@@ -1,0 +1,212 @@
+name: CD
+
+# Builds `mpc` for each system.
+#
+# - Pushing a tag such as `v2.0.0-stable` attaches the downloads to a draft
+#   GitHub release. Publish the draft by hand after checking it.
+# - "Run workflow" without a tag only builds and tests, as a trial: the files are
+#   on the page of the run. With a tag, it (re)makes the draft of that tag.
+on:
+  push:
+    tags:
+      - 'v*-stable'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to release, such as v2.0.0-stable. Empty for a trial build.
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # Empty in a trial build.
+  TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-pc-windows-msvc, os: windows-latest }
+          # The oldest Ubuntu available, so that older systems can run it too.
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-22.04 }
+          - { target: aarch64-apple-darwin, os: macos-latest }
+          - { target: x86_64-apple-darwin, os: macos-15-intel }
+    name: ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: markplus
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: markplus
+          ref: ${{ env.TAG && format('refs/tags/{0}', env.TAG) || github.sha }}
+
+      # The released versions in Cargo.lock.
+      - name: Check out the released markplus-core and markplus-render
+        run: |
+          for repo in markplus-core markplus-render; do
+            version="$(grep -A1 "^name = \"${repo//-/_}\"$" Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')"
+            git clone --depth 1 --branch "v$version-stable" \
+              "https://github.com/PurnenduK90/$repo.git" "../$repo"
+          done
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Build
+        run: cargo build --locked --release --bin mpc --target ${{ matrix.target }}
+        env:
+          CARGO_PROFILE_RELEASE_STRIP: symbols
+          # On Windows, do not need the Visual C++ runtime to be installed.
+          RUSTFLAGS: ${{ runner.os == 'Windows' && '-C target-feature=+crt-static' || '' }}
+
+      - name: Try it
+        run: |
+          mpc="$PWD/target/${{ matrix.target }}/release/mpc"
+          cd "$RUNNER_TEMP"
+          "$mpc" --version
+          printf '# Hello\n\n:::tip\nMath: $\\frac{a}{b}$\n:::\n\n:::mermaid\ngraph TD; A-->B\n:::\n' > hello.md
+          "$mpc" render hello.md hello.html
+          "$mpc" render hello.md hello.pdf
+          grep -q '<math' hello.html
+          test "$(head -c 5 hello.pdf)" = '%PDF-'
+
+      - name: Collect
+        run: |
+          mkdir ../files
+          cp "target/${{ matrix.target }}/release/mpc${{ runner.os == 'Windows' && '.exe' || '' }}" ../files/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-${{ matrix.target }}
+          path: files/
+          if-no-files-found: error
+
+  package:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: markplus
+          ref: ${{ env.TAG && format('refs/tags/{0}', env.TAG) || github.sha }}
+
+      # `about.toml` and `about.hbs` of this workflow, also for an older tag.
+      - uses: actions/checkout@v7
+        with:
+          path: workflow
+          sparse-checkout: .github/release
+
+      - name: The tag and Cargo.toml agree
+        id: version
+        working-directory: markplus
+        run: |
+          version="$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)"
+          if [ -n "$TAG" ] && [ "$TAG" != "v$version-stable" ]; then
+            echo "::error::The tag is $TAG, but Cargo.toml has version $version (tag v$version-stable)."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the released markplus-core and markplus-render
+        working-directory: markplus
+        run: |
+          for repo in markplus-core markplus-render; do
+            version="$(grep -A1 "^name = \"${repo//-/_}\"$" Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')"
+            git clone --depth 1 --branch "v$version-stable" \
+              "https://github.com/PurnenduK90/$repo.git" "../$repo"
+          done
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about@0.9.3
+
+      - name: Licences of the dependencies and the embedded fonts
+        working-directory: markplus
+        run: |
+          mkdir ../licences
+          cargo about generate --locked --fail \
+            --config ../workflow/.github/release/about.toml \
+            --output-file ../licences/THIRD-PARTY-LICENSES.html \
+            ../workflow/.github/release/about.hbs
+          assets="$(cargo metadata --locked --format-version 1 |
+            jq -r '.packages[] | select(.name == "typst-assets") | .manifest_path')"
+          cp "$(dirname "$assets")/NOTICE" ../licences/FONT-LICENSES.txt
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: build-*
+          path: builds
+
+      # One folder per archive, so that it unpacks tidily.
+      - name: Archives and checksums
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir downloads
+          for build in builds/build-*; do
+            target="${build#builds/build-}"
+            name="mpc-$VERSION-$target"
+            mkdir "$name"
+            cp "$build"/* licences/* markplus/{README.md,CHANGELOG.md,LICENSE,NOTICE} "$name/"
+            case "$target" in
+              *windows*) zip -qr "downloads/$name.zip" "$name" ;;
+              *) chmod +x "$name/mpc"; tar czf "downloads/$name.tar.gz" "$name" ;;
+            esac
+          done
+          cd downloads
+          sha256sum mpc-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Release notes from CHANGELOG.md
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          awk -v heading="## [$VERSION]" '
+            index($0, "## [") == 1 { found = index($0, heading) == 1; next }
+            found' markplus/CHANGELOG.md |
+            sed "s#](docs/#](https://github.com/$GITHUB_REPOSITORY/blob/${TAG:-main}/docs/#g" > notes.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: downloads
+          path: |
+            downloads/
+            notes.md
+          if-no-files-found: error
+
+  release:
+    # Not in a trial build.
+    if: github.event_name == 'push' || inputs.tag != ''
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # To create the release.
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: downloads
+
+      # A release that is already public is not changed.
+      - name: Draft release
+        run: |
+          draft="$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || true)"
+          case "$draft" in
+            true) gh release upload "$TAG" downloads/* --clobber ;;
+            false) echo "::error::The release $TAG is already public."; exit 1 ;;
+            *) gh release create "$TAG" downloads/* --draft --verify-tag \
+                 --title "MarkPlus ${TAG%-stable}" --notes-file notes.md ;;
+          esac
