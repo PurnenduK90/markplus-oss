@@ -1,91 +1,41 @@
-use clap::Args;
-use markplus_core::parse_document;
-use markplus_render::{RenderEngine, RenderError};
-use std::{path::Path, process};
+use std::path::PathBuf;
 
-/// Arguments for the `render` subcommand.
-///
-/// Parses a Markdown file and renders it to a file. The output format is
-/// determined by the extension of `output`:
-///
-/// | Extension | Output |
-/// |-----------|--------|
-/// | `.html`   | Rendered HTML via Tera template |
-/// | `.typ`    | Typst source via Tera template |
-/// | `.pdf`    | Compiled PDF (Typst source compiled in-process) |
-///
-/// A templates directory must be available (default: `"templates"`).
-/// The template name defaults to `default/article.html.tera` for HTML and
-/// `default/article.typ.tera` for Typst/PDF output.
-///
-/// # Examples
+use clap::Args;
+use markplus::Format;
+
+use crate::{CmdResult, RenderFlags};
+
+/// `mpc render`: render Markdown or AST JSON (`.json`) to the format of the
+/// output extension: `.html` (`--theme`), `.typ` / `.pdf` (`--pdf-theme`),
+/// or `.md` (canonical Markdown).
 ///
 /// ```bash
-/// mpc render document.md out.html
-/// mpc render document.md out.pdf --template custom/report.typ.tera
-/// mpc render document.md out.html --templates-dir ./my-templates
+/// mpc render notes.md notes.html --theme docs --var accent=#1565c0
+/// mpc render notes.json notes.pdf --pdf-theme report
+/// mpc render notes.md notes.html --themes-dir ./my-themes --theme mine
 /// ```
-
 #[derive(Args)]
 pub struct RenderArgs {
-    /// Input Markdown file
-    pub file: String,
+    /// Input: Markdown, or AST JSON (`.json`)
+    pub input: PathBuf,
 
-    /// Output file (.html, .typ, or .pdf — format is inferred from extension)
-    pub output: String,
+    /// Output file (.html, .typ, .pdf or .md); `-` is not allowed
+    pub output: PathBuf,
 
-    /// Tera template name to use (e.g. "default/article.html.tera")
-    #[arg(short, long)]
-    pub template: Option<String>,
-
-    /// Templates directory (default: "templates")
-    #[arg(long, default_value = "templates")]
-    pub templates_dir: String,
+    #[command(flatten)]
+    pub flags: RenderFlags,
 }
 
-pub fn run(args: &RenderArgs) {
-    let raw = std::fs::read_to_string(&args.file).unwrap_or_else(|e| {
-        eprintln!("markplus render: cannot read {}: {e}", args.file);
-        process::exit(1);
-    });
-
-    let asset = parse_document(&raw).unwrap_or_else(|e| {
-        eprintln!("markplus render: parse error: {e}");
-        process::exit(1);
-    });
-
-    let engine = RenderEngine::builder()
-        .with_templates(Path::new(&args.templates_dir))
-        .build()
-        .unwrap_or_else(|e| {
-            eprintln!(
-                "markplus render: failed to load templates from '{}': {e}",
-                args.templates_dir
-            );
-            process::exit(1);
-        });
-
-    let dest = Path::new(&args.output);
-    let ext = dest.extension().and_then(|e| e.to_str()).unwrap_or("");
-
-    let template_name = args.template.clone().unwrap_or_else(|| {
-        match ext {
-            "html" => "default/article.html.tera".into(),
-            "typ" | "pdf" => "default/article.typ.tera".into(),
-            other => {
-                eprintln!("markplus render: unsupported output extension '{other}' — use .html, .typ, or .pdf");
-                process::exit(1);
-            }
-        }
-    });
-
-    engine
-        .render_to_file(&asset, &template_name, dest)
-        .unwrap_or_else(|e| {
-            eprintln!("markplus render: {e}");
-            if let RenderError::TypstCompile(_) = e {
-                process::exit(2);
-            }
-            process::exit(1);
-        });
+pub fn run(args: &RenderArgs) -> CmdResult {
+    let format = crate::output_format(
+        &args.output,
+        &[Format::Html, Format::Typst, Format::Pdf, Format::Markdown],
+        "render writes .html, .typ, .pdf or .md; use `mpc core` or `mpc compile` for AST JSON",
+    )?;
+    let pipeline = args.flags.pipeline()?;
+    let doc = pipeline.load(&args.input)?;
+    crate::report_document("render", &doc);
+    let (bytes, warnings) = pipeline.render_with_warnings(&doc, format)?;
+    crate::report_diagnostics("render", &warnings);
+    crate::write_output(&args.output, &bytes)
 }

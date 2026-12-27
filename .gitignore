@@ -1,1 +1,5 @@
 /target
+
+# Output of `cargo run --example showcase` (writes to the current directory)
+/showcase.html
+/showcase.typ

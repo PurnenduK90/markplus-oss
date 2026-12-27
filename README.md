@@ -4,14 +4,17 @@ Welcome to the open-source community edition of the MarkPlus ecosystem!
 
 This crate serves two primary purposes:
 1. **Command Line Interface**: It provides the `mpc` terminal command, letting you access the MarkPlus open-source tools directly from your shell.
-2. **Facade Library**: It acts as a central hub, re-exporting the underlying MarkPlus crates so developers only need to manage a single dependency in their `Cargo.toml`.
+2. **Facade Library**: It has the pipeline and the built-in plugins, and re-exports the underlying crates, so developers only need to manage a single dependency in their `Cargo.toml`.
 
 ## Included Components
 
 | Crate | Role |
 |---|---|
-| [`markplus_core`](https://crates.io/crates/markplus_core) | Markdown → AST (JSON) compiler |
-| [`markplus_render`](https://github.com/PurnenduK90/markplus-render) | AST → HTML / Typst source / PDF renderer |
+| [`markplus_core`](https://crates.io/crates/markplus_core) | Markdown → AST (JSON) compiler, canonical Markdown |
+| [`markplus_render`](https://github.com/PurnenduK90/markplus-render) | AST → HTML / Typst source / PDF renderer, with HTML themes `paper`, `docs`, PDF themes `simple`, `report`, and embedded fonts |
+
+The [built-in plugins](https://github.com/PurnenduK90/markplus-oss/blob/main/docs/plugins.md) are part of this crate:
+callout, tabs, columns, align, video, code, toc, inline styles, tooltip, mermaid, wavedrom, include.
 
 ## Installation
 
@@ -21,94 +24,86 @@ cargo install markplus
 
 > The crate name is `markplus`, but the installed executable is `mpc` for brevity.
 
+## Documentation
+
+| Guide | |
+|---|---|
+| [Getting started](https://github.com/PurnenduK90/markplus-oss/blob/main/docs/guide/getting-started.md) | Install, write a document, render HTML and PDF |
+| [Writing MarkPlus](https://github.com/PurnenduK90/markplus-oss/blob/main/docs/guide/writing.md) | Every piece of syntax, with examples |
+| [Migrating existing Markdown](https://github.com/PurnenduK90/markplus-oss/blob/main/docs/guide/migrating.md) | GitHub / Obsidian notes to canonical MarkPlus |
+| [Built-in plugins](https://github.com/PurnenduK90/markplus-oss/blob/main/docs/plugins.md) | Every plugin and its options, use from Rust, security notes |
+| [Creating a plugin](https://github.com/PurnenduK90/markplus-oss/blob/main/docs/creating-a-plugin.md) | Your own directives, widgets and fences |
+| [`mpc` CLI reference](https://github.com/PurnenduK90/markplus-oss/blob/main/docs/cli.md) | Every command and flag |
+| [Architecture](https://github.com/PurnenduK90/markplus-oss/blob/main/docs/guide/architecture.md) | How the crates fit together |
+
 ## CLI Usage
 
-### `core` — Parse to AST JSON
-
-Parses a Markdown file and emits the full MarkPlus AST as JSON to stdout.
-
-```bash
-# Compact JSON
-mpc core document.md
-
-# Pretty-printed JSON
-mpc core --pretty document.md
-```
-
-### `render` — Render with explicit template
-
-Parses a Markdown file and renders it to the output format determined by the output file's extension. Requires a templates directory.
-
-```bash
-# Render to HTML
-mpc render document.md out.html
-
-# Render to Typst source
-mpc render document.md out.typ
-
-# Render to PDF
-mpc render document.md out.pdf
-
-# Custom template and templates directory
-mpc render document.md out.html \
-  --template custom/report.html.tera \
-  --templates-dir ./my-templates
-```
-
-### `compile` — One-stop parse + render
-
-The unified command — parses and renders in a single step. The output format is inferred automatically from the output file extension.
-
-| Extension | Output |
+| Command | Does |
 |---|---|
-| `.json` | MarkPlus AST JSON |
-| `.html` | Rendered HTML |
-| `.typ` | Typst source |
-| `.pdf` | Compiled PDF |
+| `mpc core <file.md>` | Markdown → AST JSON |
+| `mpc convert <file.md>` | Legacy Markdown → canonical MarkPlus Markdown |
+| `mpc render <in.md\|in.json> <out>` | Render to `.html`, `.typ`, `.pdf` or `.md` |
+| `mpc compile <in.md> <out>` | Parse and write `.json`, `.md`, `.html`, `.typ` or `.pdf` |
+| `mpc themes list` | Themes with their targets and parents |
+| `mpc plugins list` | Core plugins (in run order) and render plugins |
 
 ```bash
-mpc compile document.md out.json          # AST
-mpc compile document.md out.html          # HTML
-mpc compile document.md out.typ           # Typst source
-mpc compile document.md out.pdf           # PDF
-
-# Pretty-print the JSON output
-mpc compile --pretty document.md out.json
-
-# Custom template
-mpc compile document.md out.html --template custom/page.html.tera
+mpc render notes.md notes.html --theme docs        # HTML with a sidebar
+mpc compile notes.md notes.pdf --pdf-theme report  # PDF report
+mpc convert notes.md --check                       # CI: is it canonical?
 ```
+
+Full reference (every flag, output formats, theme variables, the `--root`
+include sandbox, diagnostics, exit codes and recipes):
+**[docs/cli.md](https://github.com/PurnenduK90/markplus-oss/blob/main/docs/cli.md)**.
 
 ## Library Usage
 
-Add the facade as your single dependency:
-
 ```toml
 [dependencies]
-# With CLI support (default)
-markplus = "0.1"
+# With the `mpc` CLI and PDF output (default)
+markplus = "2"
 
-# Library only — excludes clap
-markplus = { version = "0.1", default-features = false }
+# Library only, with PDF output
+markplus = { version = "2", default-features = false, features = ["pdf"] }
 ```
 
-Access `core` and `render` through the facade modules:
+`markplus::Pipeline` parses with the default core plugins and renders with
+the default render plugins and every bundled theme:
 
 ```rust
-use markplus::core::{parse_document, parse_body};
-use markplus::render::{RenderEngine, RenderError};
+use markplus::{Format, Pipeline, PipelineOptions};
 
-// Parse a Markdown document
-let asset = parse_document("# Hello\n\nWorld.")?;
+let pipeline = Pipeline::with_options(
+    PipelineOptions::new()
+        .with_html_theme("docs")       // default "paper"
+        .with_pdf_theme("report")      // default "simple"
+        .with_variable("accent", "#1565c0"),
+)?;
 
-// Render to HTML
-let engine = RenderEngine::builder()
-    .with_templates(std::path::Path::new("templates"))
-    .build()?;
-let html = engine.render_html(&asset, "default/article.html.tera")?;
+let doc = pipeline.parse_file("notes.md")?;      // or .parse(&str), .load("ast.json")
+for d in &doc.diagnostics {
+    eprintln!("{}: {}", d.code, d.message);
+}
+let html = pipeline.render_html(&doc)?;
+let typst = pipeline.render_typst(&doc)?;
+let pdf = pipeline.render(&doc, Format::Pdf)?;
+let canonical = doc.to_canonical_markdown();
 
-// Render to PDF
-let typ_src = engine.render_typst_string(&asset, "default/article.typ.tera")?;
-let pdf_bytes = engine.compile_pdf(&typ_src)?;
+// One step, format from the output extension:
+pipeline.compile_file("notes.md", "notes.pdf")?;
 ```
 
+Other `PipelineOptions`: `with_parse_mode(ParseMode::Canonical)` (warn on
+legacy syntax), `with_plugins(false)`, `with_themes_dir(dir)` (extra or
+replacement themes), `with_root_dir(dir)` (`include` sandbox).
+
+Your own plugins: `with_core_plugin(plugin)` and
+`with_render_plugin(Arc::new(plugin))` add them after the defaults; one with
+the same name as a default replaces it. See
+[examples/custom_plugin.rs](https://github.com/PurnenduK90/markplus-oss/blob/main/examples/custom_plugin.rs) (run with
+`cargo run --example custom_plugin -- in.md out.html`) and the plugin guide,
+[creating-a-plugin.md](https://github.com/PurnenduK90/markplus-oss/blob/main/docs/creating-a-plugin.md).
+
+For anything the pipeline does not cover, use `markplus::plugins`, and the
+underlying crates re-exported as `markplus::{core, render, themes}`.

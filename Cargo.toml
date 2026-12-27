@@ -1,34 +1,46 @@
 [workspace]
-members = ["markplus_include"]
 
 [package]
 name = "markplus"
-version = "1.2.0"
-edition = "2021"
+version = "2.0.0"
+edition = "2024"
+rust-version = "1.89"
 authors = ["Purnendu Kumar <purnendu@kumargaur.com>"]
-description = "MarkPlus Community Edition - facade library and CLI bundling markplus_core and markplus_render"
+description = "MarkPlus Community Edition - Markdown to HTML and PDF: the mpc CLI, the markplus::Pipeline library and the built-in plugins"
 license = "Apache-2.0"
-repository = "https://github.com/markplus/markplus-oss"
-homepage = "https://github.com/markplus/markplus-oss"
+homepage = "https://cadiora.com/markplus/"
+repository = "https://github.com/PurnenduK90/markplus-oss"
 documentation = "https://docs.rs/markplus"
 readme = "README.md"
-keywords = ["markdown", "cli", "markplus", "renderer", "ast"]
-categories = ["command-line-utilities", "text-processing", "rendering"]
+keywords = ["markdown", "html", "pdf", "cli", "markplus"]
+categories = ["command-line-utilities", "text-processing"]
 
 [features]
-default = ["cli"]
+default = ["cli", "pdf"]
+# The `mpc` binary.
 cli = ["dep:clap"]
+# In-process Typst -> PDF compilation with the embedded fallback fonts
+# (`markplus_render` `pdf` + `pdf-fonts`).
+pdf = ["markplus_render/pdf", "markplus_render/pdf-fonts"]
 
 [dependencies]
 clap = { version = "4", features = ["derive"], optional = true }
-markplus_core = "1.2.0" # { path = "../markplus-core" }
-markplus_include = { path = "markplus_include" }
-markplus_render = "0.1.0"
+markplus_core = { version = "2.0.0", path = "../markplus-core" }
+markplus_render = { version = "0.2.0", path = "../markplus-render", default-features = false }
+serde_json = "1.0"
+
+# Diagrams -> SVG for the `mermaid` and `wavedrom` plugins (pure Rust, native
+# only: in WebAssembly the diagram source is emitted instead).
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+mermaid-rs-renderer = { version = "0.3.1", default-features = false }
+# Without its default `embed_font`, which would put a Helvetica font file in
+# every binary.
+wavedrom = { version = "0.1.0", default-features = false, features = ["json5"] }
+
+[dev-dependencies]
+tempfile = "3"
 
 [[bin]]
 name = "mpc"
 path = "src/main.rs"
 required-features = ["cli"]
-
-# [patch.crates-io]
-# markplus_core = { path = "../markplus-core" }
