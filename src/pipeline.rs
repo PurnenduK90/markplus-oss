@@ -6,12 +6,11 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::Plugin;
+use crate::expand::{ExpandError, ExpandOptions, ExpandRegistry};
 use markplus_core::json::SiteAsset;
-use markplus_core::{
-    CompileError, CompileOptions, CorePlugin, CorePluginContext, CorePluginRegistry, Diagnostic,
-    NormalizeOptions, ParseMode, ParseOutput, PluginError,
-};
-use markplus_render::{RenderEngine, RenderError, RenderPlugin, Target};
+use markplus_core::{CompileError, Diagnostic, NormalizeOptions, ParseMode, ParseOutput};
+use markplus_render::{RenderEngine, RenderError, Target};
 use serde_json::{Map, Value};
 
 /// HTML theme used when [`PipelineOptions::html_theme`] is not changed.
@@ -31,8 +30,10 @@ pub enum Error {
         path: PathBuf,
         source: std::io::Error,
     },
-    /// Markdown parsing or a core plugin failed.
+    /// Markdown parsing failed.
     Parse(CompileError),
+    /// An expand plugin failed.
+    Expand(ExpandError),
     /// Theme loading, template rendering or PDF compilation failed.
     Render(RenderError),
     /// JSON (de)serialisation failed.
@@ -48,6 +49,7 @@ impl fmt::Display for Error {
         match self {
             Self::Io { path, source } => write!(f, "{}: {source}", path.display()),
             Self::Parse(e) => write!(f, "parse error: {e}"),
+            Self::Expand(e) => write!(f, "{e}"),
             Self::Render(e) => write!(f, "{e}"),
             Self::Json(e) => write!(f, "json error: {e}"),
             Self::InvalidAst(errors) => write!(f, "invalid AST JSON: {}", errors.join("; ")),
@@ -61,6 +63,7 @@ impl std::error::Error for Error {
         match self {
             Self::Io { source, .. } => Some(source),
             Self::Parse(e) => Some(e),
+            Self::Expand(e) => Some(e),
             Self::Render(e) => Some(e),
             Self::Json(e) => Some(e),
             Self::InvalidAst(_) | Self::UnsupportedFormat(_) => None,
@@ -71,6 +74,12 @@ impl std::error::Error for Error {
 impl From<CompileError> for Error {
     fn from(e: CompileError) -> Self {
         Self::Parse(e)
+    }
+}
+
+impl From<ExpandError> for Error {
+    fn from(e: ExpandError) -> Self {
+        Self::Expand(e)
     }
 }
 
@@ -191,7 +200,7 @@ impl Format {
 pub struct PipelineOptions {
     /// Parser diagnostics mode (default [`ParseMode::Compat`]).
     pub parse_mode: ParseMode,
-    /// Register the built-in [`plugins`](crate::plugins) (core and render halves).
+    /// Register the built-in [`plugins`](crate::plugins) (expand and render parts).
     /// Default `true`.
     pub plugins: bool,
     /// Theme for HTML output (default [`DEFAULT_HTML_THEME`]).
@@ -206,62 +215,8 @@ pub struct PipelineOptions {
     /// Sandbox root for `include` and PDF images (default: the document's
     /// directory). A document outside it uses its own directory instead.
     pub root_dir: Option<PathBuf>,
-    /// Your own plugins, registered after the defaults (see
-    /// [`with_core_plugin`](Self::with_core_plugin) and
-    /// [`with_render_plugin`](Self::with_render_plugin)).
-    pub custom_plugins: CustomPlugins,
-}
-
-/// Plugins added with [`PipelineOptions::with_core_plugin`] and
-/// [`PipelineOptions::with_render_plugin`]. Compared and printed by name.
-#[derive(Clone, Default)]
-pub struct CustomPlugins {
-    core: Vec<Arc<dyn CorePlugin>>,
-    render: Vec<Arc<dyn RenderPlugin>>,
-}
-
-impl CustomPlugins {
-    /// Core plugin names, in registration order.
-    pub fn core_names(&self) -> Vec<&'static str> {
-        self.core.iter().map(|p| p.name()).collect()
-    }
-
-    /// Render plugin names, in registration order.
-    pub fn render_names(&self) -> Vec<&str> {
-        self.render.iter().map(|p| p.name()).collect()
-    }
-}
-
-impl fmt::Debug for CustomPlugins {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("CustomPlugins")
-            .field("core", &self.core_names())
-            .field("render", &self.render_names())
-            .finish()
-    }
-}
-
-impl PartialEq for CustomPlugins {
-    fn eq(&self, other: &Self) -> bool {
-        self.core_names() == other.core_names() && self.render_names() == other.render_names()
-    }
-}
-
-/// A shared core plugin, so [`PipelineOptions`] stays `Clone`.
-struct SharedCorePlugin(Arc<dyn CorePlugin>);
-
-impl CorePlugin for SharedCorePlugin {
-    fn name(&self) -> &'static str {
-        self.0.name()
-    }
-
-    fn transform(
-        &self,
-        asset: &mut SiteAsset,
-        ctx: &CorePluginContext<'_>,
-    ) -> std::result::Result<(), PluginError> {
-        self.0.transform(asset, ctx)
-    }
+    /// Your own plugins (see [`with_plugin`](Self::with_plugin)).
+    pub custom_plugins: Vec<Plugin>,
 }
 
 impl Default for PipelineOptions {
@@ -274,7 +229,7 @@ impl Default for PipelineOptions {
             themes_dir: None,
             variables: Map::new(),
             root_dir: None,
-            custom_plugins: CustomPlugins::default(),
+            custom_plugins: Vec::new(),
         }
     }
 }
@@ -327,17 +282,14 @@ impl PipelineOptions {
         self
     }
 
-    /// Add a core plugin. It runs after the default core plugins; one with
-    /// the same [`name`](CorePlugin::name) as a default replaces it in place.
-    pub fn with_core_plugin(mut self, plugin: impl CorePlugin + 'static) -> Self {
-        self.custom_plugins.core.push(Arc::new(plugin));
-        self
-    }
-
-    /// Add a render plugin. One with the same kind and name as a default
-    /// replaces it.
-    pub fn with_render_plugin(mut self, plugin: Arc<dyn RenderPlugin>) -> Self {
-        self.custom_plugins.render.push(plugin);
+    /// Add a plugin. Its expand parts run after the built-in ones.
+    ///
+    /// - With the name of a built-in plugin, it takes the place of all of
+    ///   that plugin's parts. Without any parts, it turns that plugin off.
+    /// - With another name, only a part that has the same name (and node
+    ///   kind, for a render part) as a built-in part replaces that part.
+    pub fn with_plugin(mut self, plugin: Plugin) -> Self {
+        self.custom_plugins.push(plugin);
         self
     }
 }
@@ -401,7 +353,7 @@ impl Document {
 // ---------------------------------------------------------------------------
 
 /// The batteries-included MarkPlus pipeline: `markplus_core` parsing with
-/// the default core plugins, then `markplus_render` with the default render
+/// the default expand plugins, then `markplus_render` with the default render
 /// plugins and every built-in theme (`markplus_render::themes`).
 ///
 /// ```
@@ -415,7 +367,8 @@ impl Document {
 /// ```
 pub struct Pipeline {
     options: PipelineOptions,
-    core_plugins: CorePluginRegistry,
+    plugins: Vec<Plugin>,
+    expand_plugins: ExpandRegistry,
     engine: RenderEngine,
 }
 
@@ -423,7 +376,7 @@ impl fmt::Debug for Pipeline {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Pipeline")
             .field("options", &self.options)
-            .field("core_plugins", &self.core_plugins.names())
+            .field("expand_plugins", &self.expand_plugins.names())
             .field("themes", &self.theme_names())
             .finish_non_exhaustive()
     }
@@ -439,20 +392,26 @@ impl Pipeline {
     /// loaded, or if the HTML theme has no HTML set or the PDF theme no
     /// Typst set.
     pub fn with_options(options: PipelineOptions) -> Result<Self> {
-        let mut core_plugins = if options.plugins {
-            crate::plugins::default_core_plugins()
+        let mut plugins = if options.plugins {
+            crate::plugins::default_plugins()
         } else {
-            CorePluginRegistry::new()
+            Vec::new()
         };
-        for plugin in &options.custom_plugins.core {
-            core_plugins.register(SharedCorePlugin(Arc::clone(plugin)));
+        for custom in &options.custom_plugins {
+            match plugins.iter_mut().find(|p| p.name() == custom.name()) {
+                Some(slot) => *slot = custom.clone(),
+                None => plugins.push(custom.clone()),
+            }
         }
 
+        let mut expand_plugins = ExpandRegistry::new();
         let mut builder = markplus_render::themes::register_default_themes(RenderEngine::builder());
-        if options.plugins {
-            builder = crate::plugins::register_default_render_plugins(builder);
+        for plugin in &plugins {
+            for part in plugin.expand_parts() {
+                expand_plugins.register_shared(Arc::clone(part));
+            }
+            builder = builder.with_plugins(plugin.render_parts().iter().cloned());
         }
-        builder = builder.with_plugins(options.custom_plugins.render.iter().cloned());
         if let Some(dir) = &options.themes_dir {
             #[cfg(not(target_arch = "wasm32"))]
             {
@@ -471,7 +430,8 @@ impl Pipeline {
 
         Ok(Self {
             options,
-            core_plugins,
+            plugins,
+            expand_plugins,
             engine,
         })
     }
@@ -481,9 +441,14 @@ impl Pipeline {
         &self.options
     }
 
-    /// The core plugins run after parsing.
-    pub fn core_plugins(&self) -> &CorePluginRegistry {
-        &self.core_plugins
+    /// The plugins in use: the built-in ones (if enabled), then your own.
+    pub fn plugins(&self) -> &[Plugin] {
+        &self.plugins
+    }
+
+    /// The expand plugins run after parsing.
+    pub fn expand_plugins(&self) -> &ExpandRegistry {
+        &self.expand_plugins
     }
 
     /// The render engine (themes, render plugins, fonts).
@@ -506,8 +471,8 @@ impl Pipeline {
 
     // -- input ---------------------------------------------------------------
 
-    fn compile_options(&self, source: Option<&Path>) -> CompileOptions {
-        let mut options = CompileOptions::new().with_parse_mode(self.options.parse_mode);
+    fn expand_options(&self, source: Option<&Path>) -> ExpandOptions {
+        let mut options = ExpandOptions::new().with_parse_mode(self.options.parse_mode);
         if let Some(path) = source {
             options = options.with_source_path(path);
         }
@@ -517,13 +482,12 @@ impl Pipeline {
         options
     }
 
-    fn parse_with(&self, markdown: &str, options: &CompileOptions) -> Result<Document> {
-        let ParseOutput { asset, diagnostics } =
-            markplus_core::parse_document_with_plugins_and_diagnostics(
-                markdown,
-                &self.core_plugins,
-                options,
-            )?;
+    fn parse_with(&self, markdown: &str, options: &ExpandOptions) -> Result<Document> {
+        let ParseOutput {
+            mut asset,
+            mut diagnostics,
+        } = markplus_core::parse_document_with_mode(markdown, options.parse_mode)?;
+        diagnostics.extend(self.expand_plugins.expand(&mut asset, options)?);
         Ok(Document {
             asset,
             diagnostics,
@@ -531,18 +495,18 @@ impl Pipeline {
         })
     }
 
-    /// Parse Markdown and run the core plugins. `include` paths resolve
+    /// Parse Markdown and run the expand plugins. `include` paths resolve
     /// against [`root_dir`](PipelineOptions::root_dir) or the working
     /// directory; use [`parse_file`](Self::parse_file) for a file.
     pub fn parse(&self, markdown: &str) -> Result<Document> {
-        self.parse_with(markdown, &self.compile_options(None))
+        self.parse_with(markdown, &self.expand_options(None))
     }
 
     /// Read and parse a Markdown file (`include` is relative to it).
     pub fn parse_file(&self, path: impl AsRef<Path>) -> Result<Document> {
         let path = path.as_ref();
         let markdown = std::fs::read_to_string(path).map_err(io_error(path))?;
-        let doc = self.parse_with(&markdown, &self.compile_options(Some(path)))?;
+        let doc = self.parse_with(&markdown, &self.expand_options(Some(path)))?;
         Ok(match source_dir(path) {
             Some(dir) => doc.with_base_dir(dir),
             None => doc,
@@ -715,22 +679,49 @@ impl Pipeline {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::expand::{ExpandContext, ExpandPlugin};
+    use markplus_render::RenderPlugin;
 
     const SAMPLE: &str = "---\ntitle: Pipeline Test\n---\n# Intro\n\nSome *text*.\n\n:::callout {kind=tip}\nUse `cargo`.\n:::\n\n## Details\n\nMore.\n";
 
     #[test]
+    fn a_failing_plugin_is_an_expand_error() {
+        struct Broken;
+        impl ExpandPlugin for Broken {
+            fn name(&self) -> &'static str {
+                "broken"
+            }
+            fn transform(
+                &self,
+                _: &mut SiteAsset,
+                _: &ExpandContext<'_>,
+            ) -> std::result::Result<(), ExpandError> {
+                Err(ExpandError::message("no"))
+            }
+        }
+        let p = Pipeline::with_options(
+            PipelineOptions::new().with_plugin(Plugin::new("broken").expand(Broken)),
+        )
+        .unwrap();
+        let err = p.parse("x").unwrap_err();
+        assert!(matches!(err, Error::Expand(_)), "{err:?}");
+        assert_eq!(err.to_string(), "plugin `broken` failed: no");
+        assert!(std::error::Error::source(&err).is_some());
+    }
+
+    #[test]
     fn custom_plugins_add_to_or_replace_the_defaults() {
         struct Stamp;
-        impl CorePlugin for Stamp {
+        impl ExpandPlugin for Stamp {
             fn name(&self) -> &'static str {
-                "toc" // replaces the built-in `toc` core plugin in place
+                "toc" // replaces the built-in `toc` expand plugin in place
             }
             fn transform(
                 &self,
                 asset: &mut SiteAsset,
-                _: &CorePluginContext<'_>,
-            ) -> std::result::Result<(), PluginError> {
-                markplus_core::ensure_plugin_data(asset).insert("stamp".into(), true.into());
+                _: &ExpandContext<'_>,
+            ) -> std::result::Result<(), ExpandError> {
+                crate::expand::ensure_plugin_data(asset).insert("stamp".into(), true.into());
                 Ok(())
             }
         }
@@ -748,15 +739,17 @@ mod tests {
         }
 
         let options = PipelineOptions::new()
-            .with_core_plugin(Stamp)
-            .with_render_plugin(Arc::new(Callout));
-        assert_eq!(options.custom_plugins.core_names(), ["toc"]);
-        assert_eq!(options.custom_plugins.render_names(), ["callout"]);
+            .with_plugin(Plugin::new("stamp").expand(Stamp))
+            .with_plugin(Plugin::new("my-callout").render(Callout));
         assert_eq!(options.clone(), options);
-        assert!(format!("{options:?}").contains("callout"));
+        assert_ne!(options, PipelineOptions::new());
+        assert!(format!("{options:?}").contains("directive callout"));
 
         let p = Pipeline::with_options(options).unwrap();
-        let names = p.core_plugins().names();
+        // Only the parts are replaced: `callout` still expands `:::tip`.
+        assert_eq!(p.plugins().last().unwrap().name(), "my-callout");
+        let names = p.expand_plugins().names();
+        assert!(names.contains(&"callout"), "{names:?}");
         assert_eq!(
             names.iter().filter(|n| **n == "toc").count(),
             1,
@@ -777,6 +770,24 @@ Hi
         assert!(!data.contains_key("toc"), "built-in toc replaced");
         let html = p.render_html(&doc).unwrap();
         assert!(html.contains("MY CALLOUT") && !html.contains("mp-callout-tip"));
+
+        // The name of a built-in plugin replaces all its parts, in place.
+        let before = Pipeline::new().unwrap().expand_plugins().names();
+        let p = Pipeline::with_options(
+            PipelineOptions::new().with_plugin(Plugin::new("callout").render(Callout)),
+        )
+        .unwrap();
+        let mut expected = before.clone();
+        expected.retain(|n| *n != "callout");
+        assert_eq!(p.expand_plugins().names(), expected);
+        assert_eq!(p.plugins().len(), Pipeline::new().unwrap().plugins().len());
+
+        // No parts: the built-in plugin is off, its block a plain box.
+        let p = Pipeline::with_options(PipelineOptions::new().with_plugin(Plugin::new("callout")))
+            .unwrap();
+        let doc = p.parse(":::callout\nHi\n:::\n").unwrap();
+        let html = p.render_html(&doc).unwrap();
+        assert!(html.contains("Hi") && !html.contains("mp-callout-note"));
     }
 
     fn pipeline() -> Pipeline {
@@ -784,13 +795,13 @@ Hi
     }
 
     #[test]
-    fn markdown_to_json_runs_core_plugins() {
+    fn markdown_to_json_runs_expand_plugins() {
         let doc = pipeline().parse(SAMPLE).unwrap();
         assert!(doc.diagnostics.is_empty(), "{:?}", doc.diagnostics);
         assert_eq!(doc.asset.meta.as_ref().unwrap()["title"], "Pipeline Test");
         let json = doc.to_json().unwrap();
         assert!(json.contains(r#""major":2"#), "{json}");
-        // `toc` core plugin data.
+        // `toc` expand plugin data.
         let toc = &doc.asset.plugin_data.as_ref().unwrap()["toc"];
         assert!(toc.to_string().contains("Details"), "{toc}");
 
@@ -1061,7 +1072,7 @@ Hi
             "{html}"
         );
         assert_eq!(p.options().html_theme, "mine");
-        assert!(!p.core_plugins().is_empty());
+        assert!(!p.expand_plugins().is_empty());
         assert!(!p.engine().plugins().is_empty());
         assert!(format!("{p:?}").contains("mine"));
     }

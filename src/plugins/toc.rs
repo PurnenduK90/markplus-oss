@@ -14,7 +14,7 @@
 
 //! `toc`: table of contents.
 //!
-//! [`TocCorePlugin`] stores the document's headings in
+//! [`TocExpandPlugin`] stores the document's headings in
 //! `asset.plugin_data["toc"]` as `[{ "level", "text", "slug" }, …]`. Slugs
 //! come from `markplus_render::context::build_toc`, the same function and
 //! deduplication (`foo`, `foo-1`, …) the HTML renderer uses for heading
@@ -28,32 +28,40 @@
 //! :::
 //! ```
 //!
-//! [`TocCorePlugin`] copies the entries (filtered to `depth`, default 3)
+//! [`TocExpandPlugin`] copies the entries (filtered to `depth`, default 3)
 //! into the directive's `data.toc`; [`TocPlugin`] renders them as a nested
 //! `<nav class="mp-toc">` list in HTML and as `#outline(depth: …)` in Typst.
 
-use markplus_core::json::SiteAsset;
-use markplus_core::{
-    CorePlugin, CorePluginContext, PluginError, ensure_node_data, ensure_plugin_data,
+use crate::expand::{
+    ExpandContext, ExpandError, ExpandPlugin, ensure_node_data, ensure_plugin_data,
 };
+use markplus_core::json::SiteAsset;
 use markplus_render::filters::{escape_html, escape_typst};
 use markplus_render::plugin::{NodeKind, RenderCx, RenderPlugin};
 use markplus_render::{Assets, Target};
 use serde_json::{Value, json};
 
+use crate::Plugin;
 use crate::plugins::util::{attr, attr_text, html_id_class, node_name, node_type, walk_mut};
 
 /// Default `depth` of a `:::toc` directive.
 pub const DEFAULT_TOC_DEPTH: u64 = 3;
 
+/// The built-in `toc` plugin.
+pub fn plugin() -> Plugin {
+    Plugin::new("toc")
+        .expand(TocExpandPlugin::new())
+        .render(TocPlugin)
+}
+
 /// Collects headings into `plugin_data["toc"]` and fills `:::toc` directives.
 #[derive(Debug, Clone)]
-pub struct TocCorePlugin {
+pub struct TocExpandPlugin {
     min_level: u64,
     max_level: u64,
 }
 
-impl Default for TocCorePlugin {
+impl Default for TocExpandPlugin {
     fn default() -> Self {
         Self {
             min_level: 1,
@@ -62,7 +70,7 @@ impl Default for TocCorePlugin {
     }
 }
 
-impl TocCorePlugin {
+impl TocExpandPlugin {
     pub fn new() -> Self {
         Self::default()
     }
@@ -80,7 +88,7 @@ fn entry_level(e: &Value) -> u64 {
     e.get("level").and_then(Value::as_u64).unwrap_or(1)
 }
 
-impl CorePlugin for TocCorePlugin {
+impl ExpandPlugin for TocExpandPlugin {
     fn name(&self) -> &'static str {
         "toc"
     }
@@ -88,8 +96,8 @@ impl CorePlugin for TocCorePlugin {
     fn transform(
         &self,
         asset: &mut SiteAsset,
-        _ctx: &CorePluginContext<'_>,
-    ) -> Result<(), PluginError> {
+        _ctx: &ExpandContext<'_>,
+    ) -> Result<(), ExpandError> {
         let all = markplus_render::context::build_toc(&asset.ast);
         walk_mut(&mut asset.ast, &mut |node| {
             if node_type(node) == "directive" && node_name(node) == "toc" {
@@ -121,7 +129,7 @@ fn toc_depth(node: &Value) -> u64 {
 }
 
 /// Renders `:::toc` directives from the `data.toc` that
-/// [`TocCorePlugin`] filled (HTML), or as `#outline` (Typst).
+/// [`TocExpandPlugin`] filled (HTML), or as `#outline` (Typst).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct TocPlugin;
 
@@ -264,7 +272,7 @@ mod tests {
     fn depth_and_levels() {
         assert_eq!(toc_depth(&json!({ "attrs": { "depth": "9" } })), 6);
         assert_eq!(toc_depth(&json!({})), DEFAULT_TOC_DEPTH);
-        let p = TocCorePlugin::new().levels(3, 1);
+        let p = TocExpandPlugin::new().levels(3, 1);
         assert_eq!((p.min_level, p.max_level), (3, 3));
     }
 }

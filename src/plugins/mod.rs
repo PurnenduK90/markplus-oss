@@ -14,30 +14,29 @@
 
 //! The built-in plugins.
 //!
-//! Each plugin has up to two halves:
+//! Each file holds one plugin with all its parts, and a function `plugin()`
+//! that returns them as one [`Plugin`]:
 //!
-//! - a [`CorePlugin`](markplus_core::CorePlugin), which runs after parsing and
-//!   enriches or rewrites the AST, e.g. `include` splicing, `toc` data,
-//!   Mermaid SVG; registered on a [`CorePluginRegistry`];
-//! - a [`RenderPlugin`] with one HTML and one Typst set, registered on a
-//!   `markplus_render` engine.
+//! - an expand part ([`ExpandPlugin`](crate::expand::ExpandPlugin)), which
+//!   changes the AST after parsing;
+//! - render parts ([`RenderPlugin`]), which write a block as HTML and Typst.
 //!
-//! [`Pipeline`](crate::Pipeline) registers all of them. Use this module to
-//! pick plugins yourself, or to build a pipeline from the two crates.
+//! [`Pipeline`](crate::Pipeline) registers all of [`default_plugins`]. Use
+//! this module to pick plugins yourself, or to run the steps yourself.
 //!
-//! | Plugin | Core half | Render half |
+//! | Plugin | Expand part | Render parts |
 //! |---|---|---|
-//! | [`callout`] | [`CalloutCorePlugin`] | [`CalloutPlugin`] (`:::callout`) |
+//! | [`callout`] | [`CalloutExpandPlugin`] | [`CalloutPlugin`] (`:::callout`) |
 //! | [`align`] | — | [`AlignPlugin`] (`:::align`) |
 //! | [`video`] | — | [`VideoPlugin`] (`:::video`) |
 //! | [`tabs`] | — | [`TabsPlugin`], [`TabPlugin`] |
 //! | [`columns`] | — | [`ColumnsPlugin`], [`ColPlugin`] |
 //! | [`code`] | — | [`CodePlugin`] (one per fence language) |
-//! | [`toc`] | [`TocCorePlugin`] | [`TocPlugin`] (`:::toc`) |
+//! | [`toc`] | [`TocExpandPlugin`] | [`TocPlugin`] (`:::toc`) |
 //! | [`inline_style`] | — | [`InlineStylePlugin`] (11 widgets) |
 //! | [`tooltip`] | — | [`TooltipPlugin`] |
-//! | [`mermaid`] | [`MermaidCorePlugin`] | [`MermaidPlugin`] |
-//! | [`wavedrom`] | `WavedromCorePlugin` (native) | [`WavedromPlugin`] |
+//! | [`mermaid`] | [`MermaidExpandPlugin`] | [`MermaidPlugin`] |
+//! | [`wavedrom`] | `WavedromExpandPlugin` (native) | [`WavedromPlugin`] |
 //! | `include` | `IncludePlugin` (native) | — |
 //!
 //! There are no features to choose: every build has every plugin. On
@@ -46,21 +45,18 @@
 //!
 //! ```
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
-//! use markplus::core::{CompileOptions, CorePluginRegistry, parse_document_with};
+//! use markplus::expand::{ExpandOptions, ExpandRegistry};
 //! use markplus::plugins;
 //! use markplus::render::{RenderEngine, SiteAsset, Target};
 //!
-//! let mut core = CorePluginRegistry::new();
-//! plugins::register_default_core_plugins(&mut core);
-//! let parsed = parse_document_with(
-//!     ":::callout {kind=tip}\nUse `cargo`.\n:::\n",
-//!     &core,
-//!     &CompileOptions::default(),
-//! )?;
+//! let mut asset = markplus::core::parse_document(":::callout {kind=tip}\nUse `cargo`.\n:::\n")?;
+//! let mut expand = ExpandRegistry::new();
+//! plugins::register_default_expand_plugins(&mut expand);
+//! expand.expand(&mut asset, &ExpandOptions::default())?;
 //!
 //! let engine = plugins::register_default_render_plugins(RenderEngine::builder())
 //!     .build_with_templates(Default::default())?;
-//! let asset = SiteAsset::from_json_value(serde_json::to_value(&parsed)?)?;
+//! let asset = SiteAsset::from_json_value(serde_json::to_value(&asset)?)?;
 //! let html = engine.render_body(&asset, Target::Html)?;
 //! assert!(html.body.contains("mp-callout-tip"));
 //! # Ok(())
@@ -85,75 +81,74 @@ pub mod wavedrom;
 
 use std::sync::Arc;
 
-use markplus_core::CorePluginRegistry;
+use crate::Plugin;
+use crate::expand::ExpandRegistry;
 use markplus_render::{RenderEngineBuilder, RenderPlugin};
 
 pub use align::AlignPlugin;
-pub use callout::{CalloutCorePlugin, CalloutPlugin};
+pub use callout::{CalloutExpandPlugin, CalloutPlugin};
 pub use code::{CodePlugin, code_plugins, code_plugins_for};
 pub use columns::{ColPlugin, ColumnsPlugin};
 #[cfg(not(target_arch = "wasm32"))]
 pub use include::IncludePlugin;
 pub use inline_style::{InlineStyle, InlineStylePlugin, inline_style_plugins};
-pub use mermaid::{MermaidCorePlugin, MermaidPlugin, MermaidRenderer};
+pub use mermaid::{MermaidExpandPlugin, MermaidPlugin, MermaidRenderer};
 pub use tabs::{TabPlugin, TabsPlugin};
-pub use toc::{TocCorePlugin, TocPlugin};
+pub use toc::{TocExpandPlugin, TocPlugin};
 pub use tooltip::TooltipPlugin;
 pub use video::VideoPlugin;
 #[cfg(not(target_arch = "wasm32"))]
-pub use wavedrom::WavedromCorePlugin;
+pub use wavedrom::WavedromExpandPlugin;
 pub use wavedrom::WavedromPlugin;
 
-/// Register the default core plugins on `registry`, in execution order:
+/// Every built-in plugin, one [`Plugin`] each. This is the only list of them.
 ///
-/// 1. `include` (native; default settings: sandboxed to
-///    `CompileOptions::root_dir` or the document's directory);
-/// 2. `callout`;
-/// 3. `mermaid` with the built-in SVG renderer (native);
-/// 4. `wavedrom` (native);
-/// 5. `toc` last, so it sees included headings.
-///
-/// A plugin already registered under the same name is replaced (the
-/// registry keeps its position).
-pub fn register_default_core_plugins(registry: &mut CorePluginRegistry) -> &mut CorePluginRegistry {
-    #[cfg(not(target_arch = "wasm32"))]
-    registry.register(IncludePlugin::new());
-    registry.register(CalloutCorePlugin::new());
-    #[cfg(not(target_arch = "wasm32"))]
-    registry.register(MermaidCorePlugin::new());
-    #[cfg(not(target_arch = "wasm32"))]
-    registry.register(WavedromCorePlugin);
-    registry.register(TocCorePlugin::new());
+/// The expand parts run in this order: `include` first, so the others see
+/// the files it adds, and `toc` last, so it sees every heading. On `wasm32`,
+/// `include` is left out, and `mermaid` and `wavedrom` only have their
+/// render part.
+pub fn default_plugins() -> Vec<Plugin> {
+    vec![
+        #[cfg(not(target_arch = "wasm32"))]
+        include::plugin(),
+        callout::plugin(),
+        tabs::plugin(),
+        columns::plugin(),
+        align::plugin(),
+        video::plugin(),
+        code::plugin(),
+        inline_style::plugin(),
+        tooltip::plugin(),
+        mermaid::plugin(),
+        wavedrom::plugin(),
+        toc::plugin(),
+    ]
+}
+
+/// Register the expand parts of [`default_plugins`] on `registry`, in that
+/// order. One already registered under the same name is replaced, in place.
+pub fn register_default_expand_plugins(registry: &mut ExpandRegistry) -> &mut ExpandRegistry {
+    for plugin in default_plugins() {
+        for part in plugin.expand_parts() {
+            registry.register_shared(Arc::clone(part));
+        }
+    }
     registry
 }
 
-/// A new [`CorePluginRegistry`] holding [`register_default_core_plugins`].
-pub fn default_core_plugins() -> CorePluginRegistry {
-    let mut registry = CorePluginRegistry::new();
-    register_default_core_plugins(&mut registry);
+/// A new [`ExpandRegistry`] holding [`register_default_expand_plugins`].
+pub fn default_expand_plugins() -> ExpandRegistry {
+    let mut registry = ExpandRegistry::new();
+    register_default_expand_plugins(&mut registry);
     registry
 }
 
-/// Every built-in render plugin: callout, tabs/tab, columns/col, align, video,
-/// code (one per [`code::DEFAULT_CODE_LANGUAGES`] entry), toc, the eleven
-/// inline-style widgets, tooltip, mermaid and wavedrom.
+/// The render parts of [`default_plugins`].
 pub fn default_render_plugins() -> Vec<Arc<dyn RenderPlugin>> {
-    let mut plugins: Vec<Arc<dyn RenderPlugin>> = vec![
-        Arc::new(CalloutPlugin),
-        Arc::new(TabsPlugin),
-        Arc::new(TabPlugin),
-        Arc::new(ColumnsPlugin),
-        Arc::new(ColPlugin),
-        Arc::new(AlignPlugin),
-        Arc::new(VideoPlugin),
-        Arc::new(TocPlugin),
-        Arc::new(TooltipPlugin),
-        Arc::new(MermaidPlugin),
-        Arc::new(WavedromPlugin),
-    ];
-    plugins.extend(code_plugins());
-    plugins.extend(inline_style_plugins());
-    plugins
+    default_plugins()
+        .iter()
+        .flat_map(|plugin| plugin.render_parts().iter().cloned())
+        .collect()
 }
 
 /// Register [`default_render_plugins`] on a render engine builder.

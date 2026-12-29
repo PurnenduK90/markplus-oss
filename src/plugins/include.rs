@@ -38,10 +38,10 @@
 //! (`title`, `linenos`, `highlight`, …) and the directive's `id` / classes
 //! are kept on generated fences.
 //!
-//! **Paths** are relative to the including document (`CompileOptions::source_path`;
+//! **Paths** are relative to the including document (`ExpandOptions::source_path`;
 //! for nested includes, the included file). Every resolved path must stay
 //! inside the **root**: [`IncludePlugin::with_root`], else
-//! `CompileOptions::root_dir`, else the top-level document's directory.
+//! `ExpandOptions::root_dir`, else the top-level document's directory.
 //! Symlinks and `..` are resolved before the check.
 //!
 //! **Images** in an included Markdown file are written relative to that
@@ -56,7 +56,7 @@
 //! `shift=N` sets the shift explicitly, `align=false` disables it.
 //!
 //! **Errors** (missing `src` or file, path outside the root, circular
-//! include, depth over `CompileOptions::max_include_depth`, files over the
+//! include, depth over `ExpandOptions::max_include_depth`, files over the
 //! size limit, unparsable data) report a warning `include.<code>` and drop
 //! the directive; with [`IncludePlugin::strict`] they fail the compile.
 //! Codes: `missing_src`, `missing_file`, `outside_root`, `circular`,
@@ -68,14 +68,16 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::expand::{ExpandContext, ExpandError, ExpandOptions, ExpandPlugin};
 use markplus_core::json::SiteAsset;
 use markplus_core::{
-    CompileOptions, CorePlugin, CorePluginContext, CsvReadOptions, Diagnostic, PluginError,
-    extension_to_language, is_known_code_extension, parse_csv_to_table_ast_str,
-    parse_document_with_mode, parse_json_data_to_ast, parse_mermaid_to_fenced_ast,
+    CsvReadOptions, Diagnostic, extension_to_language, is_known_code_extension,
+    parse_csv_to_table_ast_str, parse_document_with_mode, parse_json_data_to_ast,
+    parse_mermaid_to_fenced_ast,
 };
 use serde_json::{Map, Value, json};
 
+use crate::Plugin;
 use crate::plugins::util::{attr, attr_bool, attr_text, node_name, node_type};
 
 /// Default per-file size limit (8 MiB).
@@ -97,6 +99,11 @@ const OWN_ATTRS: &[&str] = &[
     "rows",
     "cols",
 ];
+
+/// The built-in `include` plugin.
+pub fn plugin() -> Plugin {
+    Plugin::new("include").expand(IncludePlugin::new())
+}
 
 /// Expands `:::include` directives (see the [module docs](self)).
 #[derive(Debug, Clone)]
@@ -148,16 +155,12 @@ impl IncludePlugin {
     }
 }
 
-impl CorePlugin for IncludePlugin {
+impl ExpandPlugin for IncludePlugin {
     fn name(&self) -> &'static str {
         "include"
     }
 
-    fn transform(
-        &self,
-        asset: &mut SiteAsset,
-        ctx: &CorePluginContext<'_>,
-    ) -> Result<(), PluginError> {
+    fn transform(&self, asset: &mut SiteAsset, ctx: &ExpandContext<'_>) -> Result<(), ExpandError> {
         let doc_dir = ctx
             .source_path
             .and_then(Path::parent)
@@ -171,7 +174,7 @@ impl CorePlugin for IncludePlugin {
             .or_else(|| ctx.root_dir.map(Path::to_path_buf))
             .unwrap_or_else(|| doc_dir.clone());
         let root = std::fs::canonicalize(&root).map_err(|e| {
-            PluginError::message(format!(
+            ExpandError::message(format!(
                 "include root {} is not usable: {e}",
                 root.display()
             ))
@@ -197,7 +200,7 @@ impl CorePlugin for IncludePlugin {
 /// expanded (for cycle detection).
 struct Run<'a, 'c> {
     plugin: &'a IncludePlugin,
-    ctx: &'a CorePluginContext<'c>,
+    ctx: &'a ExpandContext<'c>,
     root: PathBuf,
     /// Canonical directory of the top-level document: image paths in
     /// included files are rewritten relative to it.
@@ -210,8 +213,8 @@ impl Run<'_, '_> {
         &mut self,
         nodes: &mut Vec<Value>,
         dir: &Path,
-        opts: &CompileOptions,
-    ) -> Result<(), PluginError> {
+        opts: &ExpandOptions,
+    ) -> Result<(), ExpandError> {
         let mut last_level = 0u64;
         self.expand_list(nodes, &mut last_level, dir, opts)
     }
@@ -223,8 +226,8 @@ impl Run<'_, '_> {
         nodes: &mut Vec<Value>,
         last_level: &mut u64,
         dir: &Path,
-        opts: &CompileOptions,
-    ) -> Result<(), PluginError> {
+        opts: &ExpandOptions,
+    ) -> Result<(), ExpandError> {
         let mut i = 0;
         while i < nodes.len() {
             match node_type(&nodes[i]) {
@@ -259,9 +262,9 @@ impl Run<'_, '_> {
 
     /// Report an include problem: a warning (directive dropped) or, in
     /// strict mode, an error.
-    fn fail(&self, node: &Value, code: &str, message: String) -> Result<Vec<Value>, PluginError> {
+    fn fail(&self, node: &Value, code: &str, message: String) -> Result<Vec<Value>, ExpandError> {
         if self.plugin.strict {
-            return Err(PluginError::message(message));
+            return Err(ExpandError::message(message));
         }
         let range = node.get("range").and_then(|r| {
             let a = r.as_array()?;
@@ -284,8 +287,8 @@ impl Run<'_, '_> {
         node: &Value,
         last_level: u64,
         dir: &Path,
-        opts: &CompileOptions,
-    ) -> Result<Vec<Value>, PluginError> {
+        opts: &ExpandOptions,
+    ) -> Result<Vec<Value>, ExpandError> {
         let Some(src) = attr_text(node, "src")
             .or_else(|| attr_text(node, "file"))
             .or_else(|| attr_text(node, "path"))
@@ -413,8 +416,8 @@ impl Run<'_, '_> {
         canon: &Path,
         content: &str,
         last_level: u64,
-        opts: &CompileOptions,
-    ) -> Result<Vec<Value>, PluginError> {
+        opts: &ExpandOptions,
+    ) -> Result<Vec<Value>, ExpandError> {
         let nested = match opts.nested() {
             Ok(o) => o.with_source_path(canon),
             Err(e) => {

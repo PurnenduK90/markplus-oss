@@ -16,13 +16,24 @@ such as a diagram. `:::mermaid` and `:::wavedrom` are always raw and need no
 `{raw}`. Code fences (```` ```rust ````) are for code; they give the same
 `fenced` node, so a `Fenced` plugin named after a language can restyle it.
 
-A plugin has up to two halves:
+A plugin has one or both of these parts:
 
-- **Render half** (`markplus_render::RenderPlugin`, needed for output). It
-  turns the node into HTML and into Typst, which MarkPlus compiles to PDF.
-- **Core half** (`markplus_core::CorePlugin`, optional). It runs once after
-  parsing, on the whole document: to read files, compute data, check the
-  document and report warnings, or rewrite nodes.
+- **Expand part** (`markplus::ExpandPlugin`). It runs once after parsing, on
+  the whole document: to read files, compute data, check the document and
+  report warnings, or rewrite nodes.
+- **Render part** (`markplus_render::RenderPlugin`). It turns the node into
+  HTML and into Typst, which MarkPlus compiles to PDF.
+
+Which ones you need depends on what your block becomes:
+
+| Your block… | Parts | Example |
+|---|---|---|
+| can be replaced with blocks that MarkPlus already knows, such as a table | expand | `include` |
+| needs its own HTML and Typst | render | `tabs` |
+| needs its own HTML and Typst, and data prepared before | both | `toc`, `mermaid` |
+
+Prefer the first kind where it is enough: it works in HTML, in PDF and in
+every theme, without rendering code.
 
 Without any plugin, a directive renders as a generic `<div>` and a widget as
 a `<span>`, so documents never break when a plugin is missing.
@@ -71,7 +82,7 @@ a list, and everything else a string. Nodes may also carry `id` and
 `classes`. The full attribute syntax is in
 [parsing-spec.md §3](https://github.com/PurnenduK90/markplus-core/blob/main/docs/parsing-spec.md).
 
-## 2. The render half
+## 2. The render part
 
 ```rust
 use markplus_render::filters::{escape_html, escape_typst_string};
@@ -193,7 +204,7 @@ impl RenderPlugin for AbbrPlugin {
 - **Use theme variables in CSS** (`var(--mp-accent, #0969da)`) so your
   plugin follows the theme's colours.
 
-## 3. The core half (optional)
+## 3. The expand part
 
 Add one when the plugin needs the whole document or the outside world before
 rendering:
@@ -205,16 +216,16 @@ rendering:
 - rewrite nodes: `callout` turns `:::tip` into `:::callout {kind=tip}`.
 
 ```rust
-use markplus_core::json::SiteAsset;
-use markplus_core::{CorePlugin, CorePluginContext, PluginError, ensure_plugin_data};
+use markplus::core::json::SiteAsset;
+use markplus::expand::{ExpandContext, ExpandError, ExpandPlugin, ensure_plugin_data};
 use serde_json::json;
 
 pub struct WordCountPlugin;
 
-impl CorePlugin for WordCountPlugin {
+impl ExpandPlugin for WordCountPlugin {
     fn name(&self) -> &'static str { "word-count" }
 
-    fn transform(&self, asset: &mut SiteAsset, ctx: &CorePluginContext<'_>) -> Result<(), PluginError> {
+    fn transform(&self, asset: &mut SiteAsset, ctx: &ExpandContext<'_>) -> Result<(), ExpandError> {
         // ... walk asset.ast ...
         ctx.warn("details_without_summary", "`details` has no `summary`", None);
         ensure_plugin_data(asset).insert("word_count".into(), json!(words));
@@ -228,15 +239,15 @@ impl CorePlugin for WordCountPlugin {
   - per-node data in the node's `data` object (`ensure_node_data`), on
     `directive`, `widget` and `fenced` nodes only.
 
-  The render half reads them back (`node["data"]`), and theme templates get
+  The render part reads them back (`node["data"]`), and theme templates get
   `plugin_data`.
 - **Warnings:** `ctx.warn(code, message, range)` gets the plugin name as a
   prefix (`word-count.details_without_summary`). Use the node's `range` so
   editors can point at it. Warnings never stop the document.
-- **Errors:** return `Err(PluginError::message(…))` only for a hard failure.
+- **Errors:** return `Err(ExpandError::message(…))` only for a hard failure.
   Plugins run atomically: if one returns an error or leaves an invalid AST,
   the document is left as it was before that run and parsing fails.
-- **Order:** core plugins run in registration order. The defaults run
+- **Order:** expand plugins run in registration order. The defaults run
   `include`, `callout`, `mermaid`, `wavedrom`, `toc`; yours run after them.
 - **Pure where possible:** `ctx.source_path` and `ctx.root_dir` give the
   document's path and the project root. Read files only inside the root, as
@@ -248,31 +259,40 @@ impl CorePlugin for WordCountPlugin {
 program:
 
 ```rust
-use std::sync::Arc;
-use markplus::{Format, Pipeline, PipelineOptions};
+use markplus::{Pipeline, PipelineOptions, Plugin};
+
+let details = Plugin::new("details")      // both parts, under one name
+    .expand(WordCountPlugin)
+    .render(DetailsPlugin);
 
 let pipeline = Pipeline::with_options(
     PipelineOptions::new()
-        .with_core_plugin(WordCountPlugin)
-        .with_render_plugin(Arc::new(DetailsPlugin))
-        .with_render_plugin(Arc::new(AbbrPlugin)),
+        .with_plugin(details)
+        .with_plugin(Plugin::new("abbr").render(AbbrPlugin)),
 )?;
 pipeline.compile_file("notes.md", "notes.pdf")?;
 ```
 
-All the default plugins and themes stay available. A plugin with the same
-name as a built-in one replaces it, so you can override `callout` or `code`
-with your own version.
+Call `.render(…)` once for each node name, as `tabs` does for `tabs` and
+`tab`. All the default plugins and themes stay available:
 
-**With core and render directly:**
+- **Replace a built-in plugin:** give yours the same name, such as
+  `Plugin::new("callout")`. It replaces all parts of the built-in one.
+- **Replace only one part:** give your plugin another name, and the part the
+  same name as the built-in part.
+- **Turn a built-in plugin off:** add `Plugin::new("video")` without parts.
+
+**Step by step, without `Pipeline`:**
 
 ```rust
-use markplus::core::{CompileOptions, parse_document_with_plugins_and_diagnostics};
+use std::sync::Arc;
+use markplus::expand::ExpandOptions;
 use markplus::render::RenderEngine;
 
-let mut core = markplus::plugins::default_core_plugins();
-core.register(WordCountPlugin);
-let out = parse_document_with_plugins_and_diagnostics(&markdown, &core, &CompileOptions::new())?;
+let mut asset = markplus::core::parse_document(&markdown)?;
+let mut plugins = markplus::plugins::default_expand_plugins();
+plugins.register(WordCountPlugin);
+let warnings = plugins.expand(&mut asset, &ExpandOptions::new())?;
 
 let engine = markplus::plugins::register_default_render_plugins(
         markplus::themes::register_default_themes(RenderEngine::builder()))
@@ -328,20 +348,19 @@ Worth covering:
 
 ## 6. Package it as a crate
 
-Publish your plugin from your own repository. It needs only `markplus_render`,
-and `markplus_core` for a core half, not `markplus`:
+Publish your plugin from your own repository. It needs `markplus` for
+`Plugin` and `ExpandPlugin`, and `markplus_render` for the render part:
 
 ```toml
 [dependencies]
-markplus_render = { version = "0.2", default-features = false }  # no Typst / fonts
-markplus_core = "2"        # only for a core half
+markplus = { version = "2.1", default-features = false }         # no command line, Typst or fonts
+markplus_render = { version = "0.2", default-features = false }
 serde_json = "1"
 ```
 
-With `default-features = false`, the render half compiles for
+With `default-features = false`, the plugin compiles for
 `wasm32-unknown-unknown` too, so the same plugin works in a web editor.
-Export a `register(builder) -> builder` function like
-`markplus::plugins::register_default_render_plugins`, so users add all your
-plugins in one call. The built-in plugins in [`src/plugins/`](../src/plugins) are complete
-references: `callout.rs` (directive, both halves), `inline_style.rs`
-(widgets), `code.rs` (fenced), `toc.rs` (core data used by the render half).
+Export a function `plugin() -> Plugin`, as every built-in plugin does, so users
+add it with `.with_plugin(your_crate::plugin())`. The built-in plugins in [`src/plugins/`](../src/plugins) are complete
+references: `callout.rs` (directive, both parts), `inline_style.rs`
+(widgets), `code.rs` (fenced), `toc.rs` (expand data used by the render part).

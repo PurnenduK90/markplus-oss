@@ -38,7 +38,8 @@
 //!
 //! | Module | Crate | Description |
 //! |--------|-------|-------------|
-//! | [`core`] | `markplus_core` | Markdown → AST (JSON), canonical Markdown, core plugin API |
+//! | [`core`] | `markplus_core` | Markdown → AST (JSON), canonical Markdown |
+//! | [`expand`] | this crate | The step in between: the [`ExpandPlugin`] interface, which changes the AST before it is rendered |
 //! | [`render`] | `markplus_render` | AST → HTML / Typst / PDF, render plugin and theme API |
 //! | [`plugins`] | this crate | Built-in plugins (callout, tabs, columns, align, video, code, toc, inline styles, tooltip, mermaid, wavedrom, include) |
 //! | [`themes`] | `markplus_render::themes` | HTML themes `paper`, `docs`; PDF themes `simple`, `report`; fallback fonts |
@@ -53,10 +54,14 @@ pub use markplus_core as core;
 pub use markplus_render as render;
 pub use markplus_render::themes;
 
+pub mod expand;
 mod pipeline;
+mod plugin;
 pub mod plugins;
 
+pub use expand::{ExpandContext, ExpandError, ExpandOptions, ExpandPlugin, ExpandRegistry};
 pub use pipeline::{
-    CustomPlugins, DEFAULT_HTML_THEME, DEFAULT_PDF_THEME, Document, Error, Format, Pipeline,
-    PipelineOptions, Result,
+    DEFAULT_HTML_THEME, DEFAULT_PDF_THEME, Document, Error, Format, Pipeline, PipelineOptions,
+    Result,
 };
+pub use plugin::Plugin;

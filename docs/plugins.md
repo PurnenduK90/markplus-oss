@@ -2,44 +2,61 @@
 
 MarkPlus comes with these plugins, in `mpc` and in `markplus::Pipeline`. There is nothing to install or turn on. They are the module `markplus::plugins`.
 
-Each plugin has up to two halves:
+Each plugin has one or both of these parts:
 
-- a **core half** (`CorePlugin`), which runs after parsing and enriches or rewrites the AST: `include` splicing, `toc` data, Mermaid and WaveDrom SVG, callout normalization;
-- a **render half** (`RenderPlugin`), with one HTML set and one Typst set (PDF is compiled Typst). HTML CSS/JS and Typst `#let` helpers are returned as `Assets`, and only for plugins the document actually uses.
+- an **expand part** (`ExpandPlugin`), which runs after parsing and enriches or rewrites the AST: `include` splicing, `toc` data, Mermaid and WaveDrom SVG, callout normalization;
+- a **render part** (`RenderPlugin`), with one HTML set and one Typst set (PDF is compiled Typst). HTML CSS/JS and Typst `#let` helpers are returned as `Assets`, and only for plugins the document actually uses.
 
-| Plugin | Syntax | Core half | Render half |
+| Plugin | Syntax | Expand part | Render part |
 |---|---|---|---|
-| callout | `:::callout {kind=tip}` / `:::tip` / `> [!TIP]` | `CalloutCorePlugin` | `CalloutPlugin` |
+| callout | `:::callout {kind=tip}` / `:::tip` / `> [!TIP]` | `CalloutExpandPlugin` | `CalloutPlugin` |
 | tabs | `:::tabs` + `:::tab {title=…}` | — | `TabsPlugin`, `TabPlugin` |
 | columns | `:::columns` + `:::col` or `---` | — | `ColumnsPlugin`, `ColPlugin` |
 | align | `:::align {to=center}` | — | `AlignPlugin` |
 | video | `:::video {src=…}` | — | `VideoPlugin` |
 | code | ```` ```rust {title=… linenos highlight="2-3"} ```` | — | `CodePlugin` (per language) |
-| toc | `:::toc {depth=3}` | `TocCorePlugin` | `TocPlugin` |
+| toc | `:::toc {depth=3}` | `TocExpandPlugin` | `TocPlugin` |
 | inline styles | `:[x]{mark}` `kbd` `badge` `color` `spoiler` `style` `sup` `sub` `del` `u` `br` | — | `InlineStylePlugin` |
 | tooltip | `:[term]{tooltip text="…"}` | — | `TooltipPlugin` |
-| mermaid | `:::mermaid` | `MermaidCorePlugin` | `MermaidPlugin` |
-| wavedrom | `:::wavedrom` | `WavedromCorePlugin` | `WavedromPlugin` |
+| mermaid | `:::mermaid` | `MermaidExpandPlugin` | `MermaidPlugin` |
+| wavedrom | `:::wavedrom` | `WavedromExpandPlugin` | `WavedromPlugin` |
 | include | `:::include {src=file}` | `IncludePlugin` | — |
 
-**Make your own:** [creating a plugin](creating-a-plugin.md) (core and render halves, assets, safety, testing). A runnable example binary with custom plugins: [custom_plugin.rs](../examples/custom_plugin.rs).
+**Make your own:** [creating a plugin](creating-a-plugin.md) (expand and render parts, assets, safety, testing). A runnable example binary with custom plugins: [custom_plugin.rs](../examples/custom_plugin.rs).
 
 ## Use them from Rust
 
-`Pipeline` registers every plugin. To pick them yourself, register them on core and render:
+`Pipeline` registers every plugin. Each has a function that returns it as one `markplus::Plugin`, such as `plugins::toc::plugin()`.
+
+To use only some of them, turn the defaults off and add the ones you want:
+
+```rust
+use markplus::{Pipeline, PipelineOptions, plugins};
+
+let pipeline = Pipeline::with_options(
+    PipelineOptions::new()
+        .with_plugins(false)
+        .with_plugin(plugins::callout::plugin())
+        .with_plugin(plugins::toc::plugin()),
+)?;
+```
+
+For full control, run the three steps yourself:
 
 ```rust
 use std::sync::Arc;
-use markplus::core::{CompileOptions, CorePluginRegistry, parse_document_with_plugins_and_diagnostics};
+use markplus::expand::{ExpandOptions, ExpandRegistry};
 use markplus::plugins::*;
 use markplus::render::{RenderEngine, SiteAsset};
 
-let core = CorePluginRegistry::new()
+let mut asset = markplus::core::parse_document(&source)?;
+
+let plugins = ExpandRegistry::new()
     .with(IncludePlugin::new().with_root("site").strict(true))
-    .with(MermaidCorePlugin::with_renderer(|src| my_renderer(src)))
-    .with(TocCorePlugin::new().levels(2, 4));
-let opts = CompileOptions::new().with_source_path("site/index.md").with_root_dir("site");
-let out = parse_document_with_plugins_and_diagnostics(&source, &core, &opts)?;
+    .with(MermaidExpandPlugin::with_renderer(|src| my_renderer(src)))
+    .with(TocExpandPlugin::new().levels(2, 4));
+let opts = ExpandOptions::new().with_source_path("site/index.md").with_root_dir("site");
+let warnings = plugins.expand(&mut asset, &opts)?;
 
 let engine = RenderEngine::builder()
     .with_plugin(Arc::new(CalloutPlugin))
@@ -47,16 +64,17 @@ let engine = RenderEngine::builder()
     .with_plugins(code_plugins_for(["rust", "python", "mylang"]))
     .with_plugins(inline_style_plugins())
     .build()?;
-let asset = SiteAsset::from_json_value(serde_json::to_value(&out.asset)?)?;
+let asset = SiteAsset::from_json_value(serde_json::to_value(&asset)?)?;
 let html = engine.render_html_with_theme(&asset, "default")?;
 ```
 
-Order matters for core plugins: `include` must come before the plugins that read the content it splices in. `toc` should come last.
+Order matters for expand plugins: `include` must come before the plugins that read the content it splices in. `toc` should come last.
 
 | Function | Purpose |
 |---|---|
-| `register_default_core_plugins(&mut CorePluginRegistry) -> &mut CorePluginRegistry` | adds `include`, `callout`, `mermaid`, `wavedrom`, `toc`, in that order |
-| `default_core_plugins() -> CorePluginRegistry` | a new registry with the above |
+| `default_plugins() -> Vec<Plugin>` | every built-in plugin |
+| `register_default_expand_plugins(&mut ExpandRegistry) -> &mut ExpandRegistry` | adds `include`, `callout`, `mermaid`, `wavedrom`, `toc`, in that order |
+| `default_expand_plugins() -> ExpandRegistry` | a new registry with the above |
 | `default_render_plugins() -> Vec<Arc<dyn RenderPlugin>>` | every render plugin |
 | `register_default_render_plugins(RenderEngineBuilder) -> RenderEngineBuilder` | `builder.with_plugins(default_render_plugins())` |
 
@@ -90,7 +108,7 @@ Collapsed until clicked.
 - `kind`: `note` (default), `tip`, `important`, `warning` or `caution`. An unknown kind becomes `note`, with the warning `callout.unknown_kind`.
 - `title`: defaults to the capitalized kind.
 - `open`: if this attribute is present the callout is collapsible (`<details>`); `open=false` starts it collapsed.
-- The core half rewrites the shorthands `:::note`, `:::tip`, … and the GFM alerts into `callout` directives (`CalloutCorePlugin::convert_alerts(false)` keeps alerts as blockquotes), then stores `data: {kind, title, collapsible, open}`.
+- The expand part rewrites the shorthands `:::note`, `:::tip`, … and the GFM alerts into `callout` directives (`CalloutExpandPlugin::convert_alerts(false)` keeps alerts as blockquotes), then stores `data: {kind, title, collapsible, open}`.
 - HTML: `<aside class="mp-callout mp-callout-<kind>" role="note">`, or a `<details>`. Typst: `#mp-callout(kind:, title:)[…]`, always expanded.
 
 ### tabs / tab
@@ -190,7 +208,7 @@ An optional caption.
 :::
 ```
 
-- `TocCorePlugin` writes `plugin_data["toc"] = [{level, text, slug}, …]`. It uses `markplus_render::context::build_toc`, so its slugs match the HTML heading `id`s exactly, including explicit `{#id}` values and `-1`/`-2` deduplication.
+- `TocExpandPlugin` writes `plugin_data["toc"] = [{level, text, slug}, …]`. It uses `markplus_render::context::build_toc`, so its slugs match the HTML heading `id`s exactly, including explicit `{#id}` values and `-1`/`-2` deduplication.
 - `levels(min, max)` filters the entries.
 - It also fills `data.toc` on each `:::toc` directive, keeping entries down to its `depth` (default 3).
 - HTML: `<nav class="mp-toc">` with nested `<ol>` lists. Typst: `#outline(title:, depth:)`.
@@ -231,9 +249,9 @@ graph LR
 :::
 ````
 
-- `MermaidCorePlugin` stores the SVG in `data.svg`:
-  - `MermaidCorePlugin::new()` (native) uses `mermaid-rs-renderer`; a panic inside the renderer is caught;
-  - `MermaidCorePlugin::with_renderer(|src| …)` works with any renderer, on wasm too;
+- `MermaidExpandPlugin` stores the SVG in `data.svg`:
+  - `MermaidExpandPlugin::new()` (native) uses `mermaid-rs-renderer`; a panic inside the renderer is caught;
+  - `MermaidExpandPlugin::with_renderer(|src| …)` works with any renderer, on wasm too;
   - a failure, or an `%%{init: …}%%` line with more than 64 brackets, warns `mermaid.render_failed`.
 - HTML: `<figure class="mp-mermaid">` with the inline SVG.
   - Without SVG (WebAssembly, or after a failure): `<pre class="mermaid">` holding the escaped source, for Mermaid JS on the page (MarkPlus does not load Mermaid JS).
@@ -251,7 +269,7 @@ graph LR
 ````
 
 - The source is [WaveJSON](https://wavedrom.com/tutorial.html); JSON5 is accepted. Only `signal` diagrams are supported, not `reg` or `assign`, and `config.skin` is ignored.
-- `WavedromCorePlugin` (native) stores the SVG in `data.svg`. A failure, or a diagram over the size limits (10,000 cycles, `hscale` 100, brackets 32 levels deep), warns `wavedrom.render_failed`.
+- `WavedromExpandPlugin` (native) stores the SVG in `data.svg`. A failure, or a diagram over the size limits (10,000 cycles, `hscale` 100, brackets 32 levels deep), warns `wavedrom.render_failed`.
 - HTML: `<figure class="mp-wavedrom">` with the inline SVG. Without SVG (WebAssembly, or after a failure): the escaped source in `<pre class="wavedrom">`.
 - Typst: an SVG `image` figure; without SVG, the source in a framed `raw` block.
 
@@ -280,7 +298,7 @@ graph LR
 - `as=md|csv|tsv|json|yaml|mermaid|code` forces the file kind.
 - Other attributes (`title`, `linenos`, `highlight`, …) and the directive's `id` and classes carry over to generated fences, so `code` renders them.
 - **YAML**: core does not expose a YAML API. Included YAML goes through core's frontmatter parser (the subset in [parsing-spec.md](https://github.com/PurnenduK90/markplus-core/blob/main/docs/parsing-spec.md) §2), and the mapping it returns goes through `parse_json_data_to_ast`. Nested values become JSON text inside the definition list.
-- **Paths** are relative to the including document: `CompileOptions::source_path`, or the included file for nested includes.
+- **Paths** are relative to the including document: `ExpandOptions::source_path`, or the included file for nested includes.
 - **Images** in included Markdown are written relative to their own file. Their relative `src` is rewritten relative to the top-level document's directory (`chapters/one.md` with `![](fig.png)` becomes `chapters/fig.png`), so HTML and PDF output find them. URLs, absolute paths, `#…`, `data:` and wikilink images are left as they are.
 - **Headings** of an included Markdown file are shifted so that its top level sits one below the last heading before the directive in the including document, capped to `1..=6`. If no heading precedes the directive, nothing shifts. `shift=N` sets the shift and `align=false` disables it (globally: `IncludePlugin::align_headings(false)`).
 - **Errors** produce a warning `include.<code>` and remove the directive. With `IncludePlugin::strict(true)` they fail the compile instead.
@@ -300,9 +318,9 @@ graph LR
 - **IDs and classes** from attributes are HTML-escaped. Generated ids (tabs) are derived from the author id or the node's source offset.
 - **Mermaid and WaveDrom SVG** is inlined only if it passes a conservative check: it must start with `<svg`/`<?xml` and contain no `<script`, `<foreignObject`, `<iframe`/`<object`/`<embed`, no `on*=` attributes and no `javascript:`/`vbscript:`/`data:text/html`. Otherwise the escaped source is emitted instead. `data.svg` from an untrusted AST is treated as untrusted.
 - **include sandbox.**
-  - Every path is resolved with `canonicalize` (which follows `..` and symlinks) and must stay inside the root: `IncludePlugin::with_root`, else `CompileOptions::root_dir`, else the top-level document's directory.
+  - Every path is resolved with `canonicalize` (which follows `..` and symlinks) and must stay inside the root: `IncludePlugin::with_root`, else `ExpandOptions::root_dir`, else the top-level document's directory.
   - Files are size-limited (`max_file_size`, 8 MiB by default).
-  - The include depth is bounded by `CompileOptions::max_include_depth`.
+  - The include depth is bounded by `ExpandOptions::max_include_depth`.
   - Diagnostics name paths relative to the root, not absolute paths.
 - **Assets** are static strings compiled into MarkPlus: small CSS, one tabs script, and Typst `#let` helpers prefixed `mp-`.
 

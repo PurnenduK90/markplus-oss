@@ -10,7 +10,7 @@ This crate serves two primary purposes:
 
 | Crate | Role |
 |---|---|
-| [`markplus_core`](https://crates.io/crates/markplus_core) | Markdown → AST (JSON) compiler, canonical Markdown |
+| [`markplus_core`](https://crates.io/crates/markplus_core) | Markdown → AST (JSON) compiler, canonical Markdown. No plugins |
 | [`markplus_render`](https://github.com/PurnenduK90/markplus-render) | AST → HTML / Typst source / PDF renderer, with HTML themes `paper`, `docs`, PDF themes `simple`, `report`, and embedded fonts |
 
 The [built-in plugins](https://github.com/PurnenduK90/markplus-oss/blob/main/docs/plugins.md) are part of this crate:
@@ -45,7 +45,7 @@ cargo install markplus
 | `mpc render <in.md\|in.json> <out>` | Render to `.html`, `.typ`, `.pdf` or `.md` |
 | `mpc compile <in.md> <out>` | Parse and write `.json`, `.md`, `.html`, `.typ` or `.pdf` |
 | `mpc themes list` | Themes with their targets and parents |
-| `mpc plugins list` | Core plugins (in run order) and render plugins |
+| `mpc plugins list` | The plugins and what they render |
 
 ```bash
 mpc render notes.md notes.html --theme docs        # HTML with a sidebar
@@ -68,7 +68,7 @@ markplus = "2"
 markplus = { version = "2", default-features = false, features = ["pdf"] }
 ```
 
-`markplus::Pipeline` parses with the default core plugins and renders with
+`markplus::Pipeline` parses with the default expand plugins and renders with
 the default render plugins and every bundled theme:
 
 ```rust
@@ -98,9 +98,9 @@ Other `PipelineOptions`: `with_parse_mode(ParseMode::Canonical)` (warn on
 legacy syntax), `with_plugins(false)`, `with_themes_dir(dir)` (extra or
 replacement themes), `with_root_dir(dir)` (`include` sandbox).
 
-Your own plugins: `with_core_plugin(plugin)` and
-`with_render_plugin(Arc::new(plugin))` add them after the defaults; one with
-the same name as a default replaces it. See
+Your own plugins: `with_plugin(Plugin::new("name").expand(…).render(…))` adds
+one after the defaults, with either part or both; one with the same name as a
+default replaces it. See
 [examples/custom_plugin.rs](https://github.com/PurnenduK90/markplus-oss/blob/main/examples/custom_plugin.rs) (run with
 `cargo run --example custom_plugin -- in.md out.html`) and the plugin guide,
 [creating-a-plugin.md](https://github.com/PurnenduK90/markplus-oss/blob/main/docs/creating-a-plugin.md).

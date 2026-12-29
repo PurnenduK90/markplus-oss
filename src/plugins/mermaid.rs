@@ -21,10 +21,10 @@
 //! :::
 //! ````
 //!
-//! [`MermaidCorePlugin`] renders each diagram to SVG and stores it in the
-//! fence's `data.svg`. [`MermaidCorePlugin::new`] (native)
+//! [`MermaidExpandPlugin`] renders each diagram to SVG and stores it in the
+//! fence's `data.svg`. [`MermaidExpandPlugin::new`] (native)
 //! uses the pure-Rust [`mermaid-rs-renderer`] crate;
-//! [`MermaidCorePlugin::with_renderer`] takes any `Fn(&str) -> Result<String,
+//! [`MermaidExpandPlugin::with_renderer`] takes any `Fn(&str) -> Result<String,
 //! String>` (also on wasm32, e.g. to call a JS renderer).
 //! A failure warns `mermaid.render_failed` and leaves the fence without SVG.
 //!
@@ -43,18 +43,19 @@
 
 use std::sync::Arc;
 
+use crate::expand::PluginSendSync;
+use crate::expand::{ExpandContext, ExpandError, ExpandPlugin, ensure_node_data};
 use markplus_core::json::SiteAsset;
-use markplus_core::plugin::PluginSendSync;
-use markplus_core::{CorePlugin, CorePluginContext, PluginError, ensure_node_data};
 use markplus_render::filters::{escape_html, escape_typst_string};
 use markplus_render::plugin::{NodeKind, RenderCx, RenderPlugin};
 use markplus_render::{Assets, Target};
 use serde_json::{Value, json};
 
+use crate::Plugin;
 use crate::plugins::util::{html_id_class, node_name, node_range, node_type, walk_mut};
 
 /// A Mermaid source -> SVG renderer. Implemented for every
-/// `Fn(&str) -> Result<String, String>` that meets core's plugin thread-safety
+/// `Fn(&str) -> Result<String, String>` that meets the plugin thread-safety
 /// bound ([`PluginSendSync`]: `Send + Sync` natively, nothing on `wasm32`, so
 /// JS-backed closures work there).
 pub trait MermaidRenderer: PluginSendSync {
@@ -71,29 +72,37 @@ where
     }
 }
 
+/// The built-in `mermaid` plugin.
+pub fn plugin() -> Plugin {
+    let plugin = Plugin::new("mermaid").render(MermaidPlugin);
+    #[cfg(not(target_arch = "wasm32"))]
+    let plugin = plugin.expand(MermaidExpandPlugin::new());
+    plugin
+}
+
 /// Pre-renders `:::mermaid` blocks to `data.svg`.
 #[derive(Clone)]
-pub struct MermaidCorePlugin {
+pub struct MermaidExpandPlugin {
     renderer: Arc<dyn MermaidRenderer>,
     overwrite: bool,
 }
 
-impl std::fmt::Debug for MermaidCorePlugin {
+impl std::fmt::Debug for MermaidExpandPlugin {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("MermaidCorePlugin")
+        f.debug_struct("MermaidExpandPlugin")
             .field("overwrite", &self.overwrite)
             .finish_non_exhaustive()
     }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-impl Default for MermaidCorePlugin {
+impl Default for MermaidExpandPlugin {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl MermaidCorePlugin {
+impl MermaidExpandPlugin {
     /// Render with the built-in pure-Rust renderer (`mermaid-rs-renderer`).
     #[cfg(not(target_arch = "wasm32"))]
     pub fn new() -> Self {
@@ -142,16 +151,12 @@ pub fn render_svg(src: &str) -> Result<String, String> {
     }
 }
 
-impl CorePlugin for MermaidCorePlugin {
+impl ExpandPlugin for MermaidExpandPlugin {
     fn name(&self) -> &'static str {
         "mermaid"
     }
 
-    fn transform(
-        &self,
-        asset: &mut SiteAsset,
-        ctx: &CorePluginContext<'_>,
-    ) -> Result<(), PluginError> {
+    fn transform(&self, asset: &mut SiteAsset, ctx: &ExpandContext<'_>) -> Result<(), ExpandError> {
         walk_mut(&mut asset.ast, &mut |node| {
             if node_type(node) != "fenced" || node_name(node) != "mermaid" {
                 return;
@@ -414,7 +419,7 @@ mod tests {
 
     #[test]
     fn debug_and_overwrite() {
-        let p = MermaidCorePlugin::with_renderer(|_| Ok("<svg/>".into())).overwrite(true);
+        let p = MermaidExpandPlugin::with_renderer(|_| Ok("<svg/>".into())).overwrite(true);
         assert!(format!("{p:?}").contains("overwrite: true"));
     }
 }

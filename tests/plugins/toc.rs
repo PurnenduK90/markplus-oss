@@ -37,10 +37,10 @@ fn toc_plugin_data_matches_rendered_heading_ids() {
 
 #[test]
 fn toc_levels_filter_and_untitled_directive() {
-    use markplus::plugins::TocCorePlugin;
-    use markplus_core::{CompileOptions, CorePluginRegistry};
-    let reg = CorePluginRegistry::new().with(TocCorePlugin::new().levels(2, 2));
-    let (asset, _) = compile_with(DOC, &reg, &CompileOptions::default());
+    use markplus::expand::{ExpandOptions, ExpandRegistry};
+    use markplus::plugins::TocExpandPlugin;
+    let reg = ExpandRegistry::new().with(TocExpandPlugin::new().levels(2, 2));
+    let (asset, _) = compile_with(DOC, &reg, &ExpandOptions::default());
     let toc = asset.plugin_data.as_ref().unwrap()["toc"]
         .as_array()
         .unwrap()

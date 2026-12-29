@@ -17,7 +17,7 @@ mpc <COMMAND> [OPTIONS] <ARGS>
 | [`render`](#mpc-render) | Markdown or AST JSON | `.html`, `.typ`, `.pdf`, `.md` |
 | [`compile`](#mpc-compile) | Markdown or AST JSON | `.json`, `.md`, `.html`, `.typ`, `.pdf` |
 | [`themes list`](#mpc-themes-list) | — | Table of themes |
-| [`plugins list`](#mpc-plugins-list) | — | Core and render plugins |
+| [`plugins list`](#mpc-plugins-list) | — | The plugins and what they render |
 
 `mpc --help`, `mpc <command> --help` and `mpc --version` print help and the
 version.
@@ -63,7 +63,7 @@ cargo run --release -- render notes.md notes.html
 
 ### `mpc core`
 
-Parse a Markdown file, run the core plugins (`include`, `callout`, `mermaid`,
+Parse a Markdown file, run the expand plugins (`include`, `callout`, `mermaid`,
 `wavedrom`, `toc`) and print the resulting AST as JSON.
 
 ```text
@@ -223,20 +223,27 @@ check that a new theme loads.
 
 ### `mpc plugins list`
 
-List the core plugins, which transform the AST after parsing, in the order
-they run. Then list the render plugins, grouped by node kind and the targets
-they support.
+List the plugins and their parts: *expand* changes the document after parsing,
+*render* writes the plugin's blocks as HTML and Typst. Then list what they
+render, grouped by node kind and the targets they support.
 
 ```text
 $ mpc plugins list
-Core plugins (run after parsing, in order):
-  1. include
-  2. callout
-  3. mermaid
-  4. wavedrom
-  5. toc
+Plugins (expand parts run after parsing, in this order):
+  include       expand
+  callout       expand + render
+  tabs          render
+  columns       render
+  align         render
+  video         render
+  code          render
+  inline-style  render
+  tooltip       render
+  mermaid       expand + render
+  wavedrom      expand + render
+  toc           expand + render
 
-Render plugins:
+Rendered by them:
   directive [html,typst] (8):
     align, callout, col, columns, tab, tabs, toc, video
   fenced [html,typst] (78):
@@ -329,7 +336,7 @@ its `theme.toml`; strings and numbers also reach HTML themes' CSS as `--mp-<name
 
 ## Includes, images and the project root
 
-The `include` core plugin and PDF image embedding read files from disk. To
+The `include` expand plugin and PDF image embedding read files from disk. To
 keep a document from reading arbitrary files, they may only read under the
 **project root**, which by default is the input file's directory.
 
@@ -414,7 +421,7 @@ mpc render book.json book.html --theme docs
 mpc render book.json book.pdf  --pdf-theme report
 ```
 
-Rendering from `.json` skips parsing and the core plugins.
+Rendering from `.json` skips parsing and the expand plugins.
 
 **Inspect the AST with `jq`**
 

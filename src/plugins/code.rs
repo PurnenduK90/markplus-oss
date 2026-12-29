@@ -50,6 +50,7 @@ use markplus_render::plugin::{NodeKind, RenderCx, RenderPlugin};
 use markplus_render::{Assets, Target};
 use serde_json::Value;
 
+use crate::Plugin;
 use crate::plugins::util::{attr, attr_bool, attr_text, class_token, has_class, html_id_class};
 
 /// Fence names [`code_plugins`] registers: `""` (indented code), plain text
@@ -133,6 +134,11 @@ pub const DEFAULT_CODE_LANGUAGES: &[&str] = &[
     "csv",
     "typst",
 ];
+
+/// The built-in `code` plugin.
+pub fn plugin() -> Plugin {
+    Plugin::new("code").render_all(code_plugins())
+}
 
 /// Renders fenced code blocks named `lang` (see the [module docs](self)).
 #[derive(Debug, Clone)]

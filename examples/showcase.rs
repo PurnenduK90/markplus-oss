@@ -8,7 +8,8 @@
 
 use std::path::PathBuf;
 
-use markplus_core::{CompileOptions, parse_document_with_plugins_and_diagnostics};
+use markplus::expand::ExpandOptions;
+use markplus_core::parse_document_with_diagnostics;
 use markplus_render::{RenderEngine, SiteAsset};
 
 const DOC: &str = r#"---
@@ -104,9 +105,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let out_dir = PathBuf::from(std::env::args().nth(1).unwrap_or_else(|| ".".into()));
     std::fs::create_dir_all(&out_dir)?;
 
-    let registry = markplus::plugins::default_core_plugins();
-    let parsed =
-        parse_document_with_plugins_and_diagnostics(DOC, &registry, &CompileOptions::default())?;
+    let registry = markplus::plugins::default_expand_plugins();
+    let mut parsed = parse_document_with_diagnostics(DOC)?;
+    let warnings = registry.expand(&mut parsed.asset, &ExpandOptions::default())?;
+    parsed.diagnostics.extend(warnings);
     for d in &parsed.diagnostics {
         eprintln!("{}: {}", d.code, d.message);
     }

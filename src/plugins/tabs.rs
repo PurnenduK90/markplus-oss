@@ -46,9 +46,15 @@ use markplus_render::plugin::{NodeKind, RenderCx, RenderPlugin, node_children};
 use markplus_render::{Assets, Target};
 use serde_json::Value;
 
+use crate::Plugin;
 use crate::plugins::util::{
     attr_bool, attr_text, html_class, html_id_class, node_id, node_name, node_type, node_uid,
 };
+
+/// The built-in `tabs` plugin.
+pub fn plugin() -> Plugin {
+    Plugin::new("tabs").render(TabsPlugin).render(TabPlugin)
+}
 
 /// Renders `tabs` directives.
 #[derive(Debug, Clone, Copy, Default)]

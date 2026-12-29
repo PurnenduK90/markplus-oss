@@ -11,16 +11,14 @@
 //! - `:::details {summary="…"}` … `:::`: a collapsible block (render plugin);
 //! - `:[HTML]{abbr title="…"}`: an abbreviation (render plugin);
 //! - `word-count`: counts words into `plugin_data.word_count` and warns about
-//!   `details` blocks without a summary (core plugin).
-
-use std::sync::Arc;
+//!   `details` blocks without a summary (expand plugin).
 
 use markplus::core::json::SiteAsset;
-use markplus::core::{CorePlugin, CorePluginContext, PluginError, ensure_plugin_data};
+use markplus::expand::{ExpandContext, ExpandError, ExpandPlugin, ensure_plugin_data};
 use markplus::render::filters::{escape_html, escape_typst, escape_typst_string};
 use markplus::render::plugin::node_children;
 use markplus::render::{Assets, NodeKind, RenderCx, RenderPlugin, Target};
-use markplus::{Format, Pipeline, PipelineOptions};
+use markplus::{Format, Pipeline, PipelineOptions, Plugin};
 use serde_json::{Value, json};
 
 // ---------------------------------------------------------------------------
@@ -129,7 +127,7 @@ impl RenderPlugin for AbbrPlugin {
 }
 
 // ---------------------------------------------------------------------------
-// Core plugin: word count + a check
+// Expand plugin: word count + a check
 // ---------------------------------------------------------------------------
 
 pub struct WordCountPlugin;
@@ -167,16 +165,12 @@ fn each_details(nodes: &[Value], f: &mut impl FnMut(&Value)) {
     }
 }
 
-impl CorePlugin for WordCountPlugin {
+impl ExpandPlugin for WordCountPlugin {
     fn name(&self) -> &'static str {
         "word-count"
     }
 
-    fn transform(
-        &self,
-        asset: &mut SiteAsset,
-        ctx: &CorePluginContext<'_>,
-    ) -> Result<(), PluginError> {
+    fn transform(&self, asset: &mut SiteAsset, ctx: &ExpandContext<'_>) -> Result<(), ExpandError> {
         each_details(&asset.ast, &mut |n| {
             if attr(n, "summary").is_none() {
                 let range = n["range"].as_array().and_then(|r| {
@@ -191,7 +185,7 @@ impl CorePlugin for WordCountPlugin {
             }
         });
         let words = count_words(&asset.ast);
-        // Core plugins may rewrite the AST, but the result must stay valid:
+        // Expand plugins may rewrite the AST, but the result must stay valid:
         // `data` objects only on directive / widget / fenced nodes. If not,
         // the whole plugin run is undone and parsing fails.
         ensure_plugin_data(asset).insert("word_count".into(), json!(words));
@@ -203,13 +197,20 @@ impl CorePlugin for WordCountPlugin {
 // The program
 // ---------------------------------------------------------------------------
 
+/// Both parts of `details`: the renderer, and the word count that also checks
+/// for missing summaries.
+pub fn details_plugin() -> Plugin {
+    Plugin::new("details")
+        .expand(WordCountPlugin)
+        .render(DetailsPlugin)
+}
+
 /// The default pipeline plus the plugins above.
 pub fn pipeline() -> markplus::Result<Pipeline> {
     Pipeline::with_options(
         PipelineOptions::new()
-            .with_core_plugin(WordCountPlugin)
-            .with_render_plugin(Arc::new(DetailsPlugin))
-            .with_render_plugin(Arc::new(AbbrPlugin)),
+            .with_plugin(details_plugin())
+            .with_plugin(Plugin::new("abbr").render(AbbrPlugin)),
     )
 }
 

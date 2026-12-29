@@ -42,6 +42,7 @@ use markplus_render::plugin::{NodeKind, RenderCx, RenderPlugin, node_children};
 use markplus_render::{Assets, Target};
 use serde_json::Value;
 
+use crate::Plugin;
 use crate::plugins::css::{self, Declaration};
 use crate::plugins::util::{attr_str, class_token, html_id_class};
 
@@ -94,6 +95,11 @@ impl InlineStyle {
             InlineStyle::Break => "br",
         }
     }
+}
+
+/// The built-in `inline-style` plugin.
+pub fn plugin() -> Plugin {
+    Plugin::new("inline-style").render_all(inline_style_plugins())
 }
 
 /// Renders one inline-style widget kind.

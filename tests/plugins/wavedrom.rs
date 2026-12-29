@@ -1,13 +1,13 @@
 use crate::common::*;
-use markplus_core::{CompileOptions, CorePluginRegistry};
+use markplus::expand::{ExpandOptions, ExpandRegistry};
 use markplus_render::Target;
 
 #[test]
 fn source_without_svg() {
     let (asset, _) = compile_with(
         ":::wavedrom\n{signal:[{name:'<b>_a_'}]}\n:::\n",
-        &CorePluginRegistry::new(),
-        &CompileOptions::default(),
+        &ExpandRegistry::new(),
+        &ExpandOptions::default(),
     );
     assert_eq!(
         render(&asset, Target::Html).body,
@@ -25,8 +25,8 @@ fn source_without_svg() {
 fn unsafe_svg_is_not_inlined() {
     let (mut asset, _) = compile_with(
         ":::wavedrom\nx\n:::\n",
-        &CorePluginRegistry::new(),
-        &CompileOptions::default(),
+        &ExpandRegistry::new(),
+        &ExpandOptions::default(),
     );
     asset.ast[0]["data"] = serde_json::json!({ "svg": "<svg onload=\"alert(1)\"/>" });
     let out = render(&asset, Target::Html);
@@ -162,9 +162,9 @@ mod svg {
 
 #[test]
 fn code_fence_form_still_renders() {
-    let registry = CorePluginRegistry::new();
+    let registry = ExpandRegistry::new();
     let body = |md: &str| {
-        let (asset, _) = compile_with(md, &registry, &CompileOptions::default());
+        let (asset, _) = compile_with(md, &registry, &ExpandOptions::default());
         render(&asset, Target::Html).body
     };
     assert_eq!(body("```wavedrom\nx\n```\n"), body(":::wavedrom\nx\n:::\n"));

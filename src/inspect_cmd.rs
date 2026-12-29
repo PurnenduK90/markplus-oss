@@ -21,8 +21,8 @@ pub enum ThemesCommand {
 /// `mpc plugins …`
 #[derive(Subcommand)]
 pub enum PluginsCommand {
-    /// List the core plugins (run after parsing, in order) and the render
-    /// plugins (by node kind and name, with their targets)
+    /// List the plugins with their parts, and the blocks, code languages and
+    /// inline elements they render
     List,
 }
 
@@ -79,10 +79,22 @@ pub fn run_plugins(cmd: &PluginsCommand) -> CmdResult {
     let PluginsCommand::List = cmd;
     let pipeline = Pipeline::new()?;
 
-    println!("Core plugins (run after parsing, in order):");
-    for (i, name) in pipeline.core_plugins().names().iter().enumerate() {
-        println!("  {}. {name}", i + 1);
-    }
+    println!("Plugins (expand parts run after parsing, in this order):");
+    let rows: Vec<[String; 2]> = pipeline
+        .plugins()
+        .iter()
+        .map(|plugin| {
+            let mut parts = Vec::new();
+            if !plugin.expand_parts().is_empty() {
+                parts.push("expand");
+            }
+            if !plugin.render_parts().is_empty() {
+                parts.push("render");
+            }
+            [plugin.name().to_string(), parts.join(" + ")]
+        })
+        .collect();
+    print_table(&rows);
 
     // (kind, targets) -> names. A fenced plugin with an empty name handles
     // code blocks without a language.
@@ -98,7 +110,7 @@ pub fn run_plugins(cmd: &PluginsCommand) -> CmdResult {
             .push(name);
     }
     println!();
-    println!("Render plugins:");
+    println!("Rendered by them:");
     for ((kind, targets), mut names) in render {
         names.sort();
         println!("  {kind} [{targets}] ({}):", names.len());

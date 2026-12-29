@@ -96,7 +96,7 @@ fn core_prints_and_writes_validated_ast_json() {
     let v = json(&compact);
     assert_eq!(v["schema"]["major"], 2);
     assert_eq!(v["meta"]["title"], "CLI Test");
-    assert!(v["plugin_data"]["toc"].is_array(), "toc core plugin ran");
+    assert!(v["plugin_data"]["toc"].is_array(), "toc expand plugin ran");
 
     let pretty = stdout(&ok(&["core", "--pretty", "--validate", &d.arg("doc.md")]));
     assert!(pretty.lines().count() > 10);
@@ -475,8 +475,9 @@ fn themes_and_plugins_are_listed() {
 
     let plugins = stdout(&ok(&["plugins", "list"]));
     for needle in [
-        "1. include",
-        "5. toc",
+        "include       expand\n",
+        "tabs          render\n",
+        "toc           expand + render\n",
         "directive [html,typst]",
         "callout, col, columns, tab, tabs, toc",
         "fenced [html,typst]",

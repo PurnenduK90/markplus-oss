@@ -32,7 +32,13 @@ use markplus_render::plugin::{NodeKind, RenderCx, RenderPlugin, node_children};
 use markplus_render::{Assets, Target};
 use serde_json::Value;
 
+use crate::Plugin;
 use crate::plugins::util::{attr_str, html_id_class};
+
+/// The built-in `align` plugin.
+pub fn plugin() -> Plugin {
+    Plugin::new("align").render(AlignPlugin)
+}
 
 /// Renders `align` directives.
 #[derive(Debug, Clone, Copy, Default)]

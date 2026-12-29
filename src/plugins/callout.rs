@@ -32,19 +32,20 @@
 //! - `open`: when present the callout is collapsible (`<details>`), expanded
 //!   when `open=true` (or a bare `open` flag), collapsed when `open=false`.
 //!
-//! [`CalloutCorePlugin`] rewrites the shorthand directives (`:::note`,
+//! [`CalloutExpandPlugin`] rewrites the shorthand directives (`:::note`,
 //! `:::tip`, …) and GFM alert blockquotes into `callout` directives, checks
 //! `kind` (an unknown kind warns `callout.unknown_kind` and becomes `note`)
 //! and stores the resolved `{kind, title, collapsible, open}` in `data`.
 //! [`CalloutPlugin`] renders `callout` directives, with or without that data.
 
+use crate::expand::{ExpandContext, ExpandError, ExpandPlugin, ensure_node_data};
 use markplus_core::json::SiteAsset;
-use markplus_core::{CorePlugin, CorePluginContext, PluginError, ensure_node_data};
 use markplus_render::filters::{escape_html, escape_typst_string};
 use markplus_render::plugin::{NodeKind, RenderCx, RenderPlugin, node_children};
 use markplus_render::{Assets, Target};
 use serde_json::{Map, Value, json};
 
+use crate::Plugin;
 use crate::plugins::util::{
     attr, attr_bool, attr_str, capitalize, html_id_class, node_name, node_type, walk_mut,
 };
@@ -62,7 +63,7 @@ struct CalloutInfo {
 }
 
 /// Resolve a `callout` directive: prefer `data` written by
-/// [`CalloutCorePlugin`], else read `attrs`.
+/// [`CalloutExpandPlugin`], else read `attrs`.
 fn callout_info(node: &Value) -> CalloutInfo {
     if let Some(d) = node.get("data").and_then(Value::as_object)
         && let Some(kind) = d.get("kind").and_then(Value::as_str)
@@ -92,16 +93,23 @@ fn callout_info(node: &Value) -> CalloutInfo {
 }
 
 // ---------------------------------------------------------------------------
-// Core half
+// Expand part
 // ---------------------------------------------------------------------------
+
+/// The built-in `callout` plugin.
+pub fn plugin() -> Plugin {
+    Plugin::new("callout")
+        .expand(CalloutExpandPlugin::new())
+        .render(CalloutPlugin)
+}
 
 /// Normalizes callouts (see the [module docs](self)).
 #[derive(Debug, Clone)]
-pub struct CalloutCorePlugin {
+pub struct CalloutExpandPlugin {
     convert_alerts: bool,
 }
 
-impl Default for CalloutCorePlugin {
+impl Default for CalloutExpandPlugin {
     fn default() -> Self {
         Self {
             convert_alerts: true,
@@ -109,7 +117,7 @@ impl Default for CalloutCorePlugin {
     }
 }
 
-impl CalloutCorePlugin {
+impl CalloutExpandPlugin {
     pub fn new() -> Self {
         Self::default()
     }
@@ -122,16 +130,12 @@ impl CalloutCorePlugin {
     }
 }
 
-impl CorePlugin for CalloutCorePlugin {
+impl ExpandPlugin for CalloutExpandPlugin {
     fn name(&self) -> &'static str {
         "callout"
     }
 
-    fn transform(
-        &self,
-        asset: &mut SiteAsset,
-        ctx: &CorePluginContext<'_>,
-    ) -> Result<(), PluginError> {
+    fn transform(&self, asset: &mut SiteAsset, ctx: &ExpandContext<'_>) -> Result<(), ExpandError> {
         walk_mut(&mut asset.ast, &mut |node| {
             match node_type(node) {
                 "blockquote" if self.convert_alerts => alert_to_callout(node),
@@ -176,7 +180,7 @@ fn shorthand_to_callout(node: &mut Value, kind: &str) {
     }
 }
 
-fn resolve(node: &mut Value, ctx: &CorePluginContext<'_>) {
+fn resolve(node: &mut Value, ctx: &ExpandContext<'_>) {
     if let Some(kind) = attr(node, "kind") {
         let ok = kind
             .as_str()
@@ -215,7 +219,7 @@ fn strip_data(node: &Value) -> Value {
 }
 
 // ---------------------------------------------------------------------------
-// Render half
+// Render part
 // ---------------------------------------------------------------------------
 
 /// Renders `callout` directives (see the [module docs](self)).

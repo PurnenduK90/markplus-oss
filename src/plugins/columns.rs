@@ -49,8 +49,16 @@ use markplus_render::plugin::{NodeKind, RenderCx, RenderPlugin, node_children};
 use markplus_render::{Assets, Target};
 use serde_json::Value;
 
+use crate::Plugin;
 use crate::plugins::css::{is_length, typst_length};
 use crate::plugins::util::{attr_text, html_id_class, node_name, node_type};
+
+/// The built-in `columns` plugin.
+pub fn plugin() -> Plugin {
+    Plugin::new("columns")
+        .render(ColumnsPlugin)
+        .render(ColPlugin)
+}
 
 /// Renders `columns` directives (and the `col` directives inside them).
 #[derive(Debug, Clone, Copy, Default)]

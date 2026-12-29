@@ -6,7 +6,7 @@ use markplus::{Pipeline, PipelineOptions};
 
 use crate::{CmdResult, Failure};
 
-/// `mpc core`: parse a Markdown file (running the default core plugins) and
+/// `mpc core`: parse a Markdown file (running the default expand plugins) and
 /// print its AST as JSON.
 ///
 /// ```bash

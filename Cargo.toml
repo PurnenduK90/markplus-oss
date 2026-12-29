@@ -2,7 +2,7 @@
 
 [package]
 name = "markplus"
-version = "2.0.0"
+version = "2.1.0"
 edition = "2024"
 rust-version = "1.89"
 authors = ["Purnendu Kumar <purnendu@kumargaur.com>"]
@@ -25,7 +25,7 @@ pdf = ["markplus_render/pdf", "markplus_render/pdf-fonts"]
 
 [dependencies]
 clap = { version = "4", features = ["derive"], optional = true }
-markplus_core = { version = "2.0.0", path = "../markplus-core" }
+markplus_core = { version = "2.1.0", path = "../markplus-core" }
 markplus_render = { version = "0.2.0", path = "../markplus-render", default-features = false }
 serde_json = "1.0"
 

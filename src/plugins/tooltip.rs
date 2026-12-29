@@ -29,7 +29,13 @@ use markplus_render::plugin::{NodeKind, RenderCx, RenderPlugin, node_children};
 use markplus_render::{Assets, Target};
 use serde_json::Value;
 
+use crate::Plugin;
 use crate::plugins::util::{attr_text, html_id_class};
+
+/// The built-in `tooltip` plugin.
+pub fn plugin() -> Plugin {
+    Plugin::new("tooltip").render(TooltipPlugin)
+}
 
 /// Renders `tooltip` widgets.
 #[derive(Debug, Clone, Copy, Default)]
