@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.1.0] - 2026-12-29
+## [2.1.0] - 2026-12-30
 
 The steps are now separate: `markplus_core` parses, `markplus` expands, `markplus_render` renders. This breaks Rust code with its own core plugins or that uses the built-in ones by name. The documents that `mpc` writes are unchanged.
 
