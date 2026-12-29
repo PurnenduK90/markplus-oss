@@ -41,8 +41,14 @@ use markplus_render::plugin::{NodeKind, RenderCx, RenderPlugin, node_children};
 use markplus_render::{Assets, Target};
 use serde_json::Value;
 
+use crate::Plugin;
 use crate::plugins::css::is_length;
 use crate::plugins::util::{attr_str, attr_text, html_id_class};
+
+/// The built-in `video` plugin.
+pub fn plugin() -> Plugin {
+    Plugin::new("video").render(VideoPlugin)
+}
 
 /// Renders `video` directives.
 #[derive(Debug, Clone, Copy, Default)]

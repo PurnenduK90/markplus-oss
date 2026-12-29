@@ -34,7 +34,7 @@ pub fn run(args: &CompileArgs) -> CmdResult {
     let format = crate::output_format(&args.output, &Format::ALL, "")?;
     let pipeline = args.flags.pipeline()?;
     let doc = pipeline.load(&args.input)?;
-    crate::report_document("compile", &doc);
+    crate::report_document("compile", &args.input, &doc);
     let bytes = match format {
         Format::Json if !args.pretty => {
             let mut json = doc.to_json()?;
@@ -43,7 +43,7 @@ pub fn run(args: &CompileArgs) -> CmdResult {
         }
         _ => {
             let (bytes, warnings) = pipeline.render_with_warnings(&doc, format)?;
-            crate::report_diagnostics("compile", &warnings);
+            crate::report_diagnostics("compile", &args.input, None, &warnings);
             bytes
         }
     };

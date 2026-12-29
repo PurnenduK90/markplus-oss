@@ -1,12 +1,12 @@
-use markplus_core::CorePluginRegistry;
+use markplus::expand::ExpandRegistry;
 use markplus_render::{NodeKind, RenderEngine, Target};
 
 use crate::common::*;
 
 #[test]
 fn default_registrations() {
-    let mut reg = CorePluginRegistry::new();
-    markplus::plugins::register_default_core_plugins(&mut reg);
+    let mut reg = ExpandRegistry::new();
+    markplus::plugins::register_default_expand_plugins(&mut reg);
     let names = reg.names();
     assert!(names.contains(&"callout"));
     assert!(names.contains(&"toc"));

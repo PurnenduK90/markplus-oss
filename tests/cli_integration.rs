@@ -96,7 +96,7 @@ fn core_prints_and_writes_validated_ast_json() {
     let v = json(&compact);
     assert_eq!(v["schema"]["major"], 2);
     assert_eq!(v["meta"]["title"], "CLI Test");
-    assert!(v["plugin_data"]["toc"].is_array(), "toc core plugin ran");
+    assert!(v["plugin_data"]["toc"].is_array(), "toc expand plugin ran");
 
     let pretty = stdout(&ok(&["core", "--pretty", "--validate", &d.arg("doc.md")]));
     assert!(pretty.lines().count() > 10);
@@ -457,6 +457,41 @@ fn compile_resolves_includes_next_to_the_input() {
 // ---------------------------------------------------------------------------
 
 #[test]
+fn warnings_and_frontmatter_errors_say_where() {
+    let d = Dir::new();
+    d.write(
+        "warn.md",
+        "---\ntitle: T\n---\nText\n\n:::include {src=gone.md}\n:::\n\n<table class=a></table>\n\nüü :[x\n",
+    );
+    let file = d.arg("warn.md");
+    for args in [
+        vec!["core", file.as_str()],
+        vec!["compile", &file, &d.arg("w.json")],
+        vec!["render", &file, &d.arg("w.html")],
+    ] {
+        let err = stderr(&ok(&args));
+        assert!(
+            err.contains(&format!("warning [include.missing_file] at {file}:6:1: ")),
+            "{err}"
+        );
+        // Columns count characters.
+        assert!(err.contains(&format!(" at {file}:11:4: ")), "{err}");
+    }
+    let err = stderr(&ok(&["convert", &file]));
+    assert!(
+        err.contains(&format!("warning [normalize.html_kept] at {file}:9:1: ")),
+        "{err}"
+    );
+
+    d.write("bad.md", "---\ntitle: T\n  sub: x\n---\nText\n");
+    fails(
+        &["core", &d.arg("bad.md")],
+        1,
+        "invalid frontmatter: line 3: unexpected indentation",
+    );
+}
+
+#[test]
 fn themes_and_plugins_are_listed() {
     let themes = stdout(&ok(&["themes", "list"]));
     let row = |name: &str| {
@@ -475,8 +510,9 @@ fn themes_and_plugins_are_listed() {
 
     let plugins = stdout(&ok(&["plugins", "list"]));
     for needle in [
-        "1. include",
-        "5. toc",
+        "include       expand\n",
+        "tabs          render\n",
+        "toc           expand + render\n",
         "directive [html,typst]",
         "callout, col, columns, tab, tabs, toc",
         "fenced [html,typst]",

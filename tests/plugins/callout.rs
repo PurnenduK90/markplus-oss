@@ -68,14 +68,14 @@ fn unknown_kind_warns_and_falls_back() {
 }
 
 #[test]
-fn render_without_core_plugin_and_alert_conversion_off() {
-    use markplus::plugins::CalloutCorePlugin;
-    use markplus_core::{CompileOptions, CorePluginRegistry};
-    // No core plugin: the render half reads attrs directly.
+fn render_without_expand_plugin_and_alert_conversion_off() {
+    use markplus::expand::{ExpandOptions, ExpandRegistry};
+    use markplus::plugins::CalloutExpandPlugin;
+    // No expand plugin: the render part reads attrs directly.
     let (asset, _) = compile_with(
         ":::callout {kind=tip open}\nx\n:::\n",
-        &CorePluginRegistry::new(),
-        &CompileOptions::default(),
+        &ExpandRegistry::new(),
+        &ExpandOptions::default(),
     );
     let out = render(&asset, markplus_render::Target::Html);
     assert!(
@@ -83,7 +83,7 @@ fn render_without_core_plugin_and_alert_conversion_off() {
             .starts_with("<details class=\"mp-callout mp-callout-tip\" data-kind=\"tip\" open>")
     );
 
-    let reg = CorePluginRegistry::new().with(CalloutCorePlugin::new().convert_alerts(false));
-    let (asset, _) = compile_with("> [!NOTE]\n> x\n", &reg, &CompileOptions::default());
+    let reg = ExpandRegistry::new().with(CalloutExpandPlugin::new().convert_alerts(false));
+    let (asset, _) = compile_with("> [!NOTE]\n> x\n", &reg, &ExpandOptions::default());
     assert_eq!(asset.ast[0]["t"], "blockquote");
 }

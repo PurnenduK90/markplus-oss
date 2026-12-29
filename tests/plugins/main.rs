@@ -1,4 +1,4 @@
-//! End-to-end tests: Markdown -> `markplus_core` (+ core plugins) ->
+//! End-to-end tests: Markdown -> `markplus_core` (+ expand plugins) ->
 //! `markplus_render` (+ render plugins) -> HTML and Typst.
 
 mod common;

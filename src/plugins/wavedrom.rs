@@ -27,7 +27,7 @@
 //! allowed. The parser keeps the body as written (a raw directive, a `fenced`
 //! node in the AST). A code fence named `wavedrom` works too.
 //!
-//! [`WavedromCorePlugin`] (not on wasm32) renders each
+//! [`WavedromExpandPlugin`] (not on wasm32) renders each
 //! diagram to SVG with the pure-Rust [`wavedrom`] crate and stores it in the
 //! fence's `data.svg`. A failure warns `wavedrom.render_failed` and leaves the
 //! fence without SVG. Only `signal` diagrams are supported, not `reg` or
@@ -46,16 +46,17 @@ use markplus_render::plugin::{NodeKind, RenderCx, RenderPlugin};
 use markplus_render::{Assets, Target};
 use serde_json::Value;
 
+use crate::Plugin;
 use crate::plugins::mermaid::is_safe_svg;
 use crate::plugins::util::html_id_class;
 
 #[cfg(not(target_arch = "wasm32"))]
-pub use svg::{WavedromCorePlugin, render_svg};
+pub use svg::{WavedromExpandPlugin, render_svg};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod svg {
+    use crate::expand::{ExpandContext, ExpandError, ExpandPlugin, ensure_node_data};
     use markplus_core::json::SiteAsset;
-    use markplus_core::{CorePlugin, CorePluginContext, PluginError, ensure_node_data};
     use serde_json::{Value, json};
     use wavedrom::Figure;
     use wavedrom::wavejson::{SignalGroupItem, SignalItem, SignalObject, WaveJson};
@@ -72,9 +73,9 @@ mod svg {
     /// Pre-renders `:::wavedrom` blocks to `data.svg`. A fence that
     /// already has `data.svg` is left alone.
     #[derive(Debug, Clone, Copy, Default)]
-    pub struct WavedromCorePlugin;
+    pub struct WavedromExpandPlugin;
 
-    impl CorePlugin for WavedromCorePlugin {
+    impl ExpandPlugin for WavedromExpandPlugin {
         fn name(&self) -> &'static str {
             "wavedrom"
         }
@@ -82,8 +83,8 @@ mod svg {
         fn transform(
             &self,
             asset: &mut SiteAsset,
-            ctx: &CorePluginContext<'_>,
-        ) -> Result<(), PluginError> {
+            ctx: &ExpandContext<'_>,
+        ) -> Result<(), ExpandError> {
             let mut count = 0;
             walk_mut(&mut asset.ast, &mut |node| {
                 if node_type(node) != "fenced"
@@ -233,6 +234,14 @@ mod svg {
         }
         Ok(())
     }
+}
+
+/// The built-in `wavedrom` plugin.
+pub fn plugin() -> Plugin {
+    let plugin = Plugin::new("wavedrom").render(WavedromPlugin);
+    #[cfg(not(target_arch = "wasm32"))]
+    let plugin = plugin.expand(WavedromExpandPlugin);
+    plugin
 }
 
 /// Renders `:::wavedrom` blocks (see the [module docs](self)).

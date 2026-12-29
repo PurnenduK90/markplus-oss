@@ -17,7 +17,7 @@ mpc <COMMAND> [OPTIONS] <ARGS>
 | [`render`](#mpc-render) | Markdown or AST JSON | `.html`, `.typ`, `.pdf`, `.md` |
 | [`compile`](#mpc-compile) | Markdown or AST JSON | `.json`, `.md`, `.html`, `.typ`, `.pdf` |
 | [`themes list`](#mpc-themes-list) | — | Table of themes |
-| [`plugins list`](#mpc-plugins-list) | — | Core and render plugins |
+| [`plugins list`](#mpc-plugins-list) | — | The plugins and what they render |
 
 `mpc --help`, `mpc <command> --help` and `mpc --version` print help and the
 version.
@@ -63,7 +63,7 @@ cargo run --release -- render notes.md notes.html
 
 ### `mpc core`
 
-Parse a Markdown file, run the core plugins (`include`, `callout`, `mermaid`,
+Parse a Markdown file, run the expand plugins (`include`, `callout`, `mermaid`,
 `wavedrom`, `toc`) and print the resulting AST as JSON.
 
 ```text
@@ -92,7 +92,7 @@ code blocks and raw HTML. In `--strict` mode each one prints a warning and the
 command exits `1`:
 
 ```text
-mpc core: warning [canonical.alert] at 6..20: GFM alert `> [!KIND]` is Compat syntax; see docs/parsing-spec.md §6 for the canonical form
+mpc core: warning [canonical.alert] at notes.md:3:1: GFM alert `> [!KIND]` is Compat syntax; see docs/parsing-spec.md §6 for the canonical form
 mpc core: 1 warning(s) in strict mode
 ```
 
@@ -223,20 +223,27 @@ check that a new theme loads.
 
 ### `mpc plugins list`
 
-List the core plugins, which transform the AST after parsing, in the order
-they run. Then list the render plugins, grouped by node kind and the targets
-they support.
+List the plugins and their parts: *expand* changes the document after parsing,
+*render* writes the plugin's blocks as HTML and Typst. Then list what they
+render, grouped by node kind and the targets they support.
 
 ```text
 $ mpc plugins list
-Core plugins (run after parsing, in order):
-  1. include
-  2. callout
-  3. mermaid
-  4. wavedrom
-  5. toc
+Plugins (expand parts run after parsing, in this order):
+  include       expand
+  callout       expand + render
+  tabs          render
+  columns       render
+  align         render
+  video         render
+  code          render
+  inline-style  render
+  tooltip       render
+  mermaid       expand + render
+  wavedrom      expand + render
+  toc           expand + render
 
-Render plugins:
+Rendered by them:
   directive [html,typst] (8):
     align, callout, col, columns, tab, tabs, toc, video
   fenced [html,typst] (78):
@@ -329,7 +336,7 @@ its `theme.toml`; strings and numbers also reach HTML themes' CSS as `--mp-<name
 
 ## Includes, images and the project root
 
-The `include` core plugin and PDF image embedding read files from disk. To
+The `include` expand plugin and PDF image embedding read files from disk. To
 keep a document from reading arbitrary files, they may only read under the
 **project root**, which by default is the input file's directory.
 
@@ -370,18 +377,28 @@ prefixed with the command name.
 - **Warnings** do not stop the command (except under `core --strict`):
 
   ```text
-  mpc <command>: warning [<code>] at <start>..<end>: <message>
+  mpc <command>: warning [<code>] at <file>:<line>:<column>: <message>
   mpc <command>: warning [<code>]: <message>
   ```
 
-  `<start>..<end>` is a byte range in the source, when one is known. Codes
-  include `canonical.alert`, `canonical.wikilink` and `pdf.image_missing`.
+  The position is there when it is known; the column counts characters. For a
+  problem inside an included Markdown file, the message starts with that file's
+  position, relative to the project root:
+
+  ```text
+  mpc render: warning [include.missing_file]: chapters/intro.md:12:1: cannot include `gone.md`: …
+  ```
+
+  A few warnings about included content, such as a Mermaid diagram that cannot
+  be drawn, have no position. Codes include `canonical.alert`,
+  `canonical.wikilink` and `pdf.image_missing`.
 
 - **Errors** stop the command and nothing is written:
 
   ```text
   mpc render: cannot write .json here (render writes .html, .typ, .pdf or .md; use `mpc core` or `mpc compile` for AST JSON)
   mpc convert: notes.md is not canonical (run `mpc convert --in-place`)
+  mpc render: parse error: invalid frontmatter: line 3: unexpected indentation
   ```
 
 | Exit code | Meaning |
@@ -414,7 +431,7 @@ mpc render book.json book.html --theme docs
 mpc render book.json book.pdf  --pdf-theme report
 ```
 
-Rendering from `.json` skips parsing and the core plugins.
+Rendering from `.json` skips parsing and the expand plugins.
 
 **Inspect the AST with `jq`**
 

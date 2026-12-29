@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+use markplus::core::LineIndex;
 use markplus::{Document, Error, Format, Pipeline, PipelineOptions};
 use serde_json::Value;
 
@@ -165,22 +166,32 @@ pub fn read_text(path: &Path) -> Result<String, Failure> {
     })
 }
 
-/// Print non-fatal diagnostics to stderr.
-pub fn report_diagnostics(cmd: &str, diagnostics: &[markplus::core::Diagnostic]) {
+/// Print non-fatal diagnostics to stderr, with their `file:line:column` in
+/// `source`, the text of `file`.
+pub fn report_diagnostics(
+    cmd: &str,
+    file: &Path,
+    source: Option<&str>,
+    diagnostics: &[markplus::core::Diagnostic],
+) {
+    if diagnostics.is_empty() {
+        return;
+    }
+    let lines = source.map(LineIndex::new);
     for d in diagnostics {
-        match d.range {
-            Some([start, end]) => eprintln!(
-                "mpc {cmd}: warning [{}] at {start}..{end}: {}",
-                d.code, d.message
-            ),
-            None => eprintln!("mpc {cmd}: warning [{}]: {}", d.code, d.message),
-        }
+        let place = match (&lines, d.range) {
+            (Some(lines), Some([start, _])) => {
+                format!(" at {}:{}", file.display(), lines.position(start))
+            }
+            _ => String::new(),
+        };
+        eprintln!("mpc {cmd}: warning [{}]{place}: {}", d.code, d.message);
     }
 }
 
-/// Print a document's diagnostics to stderr.
-pub fn report_document(cmd: &str, doc: &Document) {
-    report_diagnostics(cmd, &doc.diagnostics);
+/// Print the diagnostics of the document read from `file` to stderr.
+pub fn report_document(cmd: &str, file: &Path, doc: &Document) {
+    report_diagnostics(cmd, file, doc.source.as_deref(), &doc.diagnostics);
 }
 
 fn main() -> ExitCode {
