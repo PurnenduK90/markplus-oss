@@ -62,10 +62,10 @@ include sandbox, diagnostics, exit codes and recipes):
 ```toml
 [dependencies]
 # With the `mpc` CLI and PDF output (default)
-markplus = "2"
+markplus = "2.1"
 
 # Library only, with PDF output
-markplus = { version = "2", default-features = false, features = ["pdf"] }
+markplus = { version = "2.1", default-features = false, features = ["pdf"] }
 ```
 
 `markplus::Pipeline` parses with the default expand plugins and renders with

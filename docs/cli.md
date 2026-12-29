@@ -92,7 +92,7 @@ code blocks and raw HTML. In `--strict` mode each one prints a warning and the
 command exits `1`:
 
 ```text
-mpc core: warning [canonical.alert] at 6..20: GFM alert `> [!KIND]` is Compat syntax; see docs/parsing-spec.md §6 for the canonical form
+mpc core: warning [canonical.alert] at notes.md:3:1: GFM alert `> [!KIND]` is Compat syntax; see docs/parsing-spec.md §6 for the canonical form
 mpc core: 1 warning(s) in strict mode
 ```
 
@@ -377,18 +377,28 @@ prefixed with the command name.
 - **Warnings** do not stop the command (except under `core --strict`):
 
   ```text
-  mpc <command>: warning [<code>] at <start>..<end>: <message>
+  mpc <command>: warning [<code>] at <file>:<line>:<column>: <message>
   mpc <command>: warning [<code>]: <message>
   ```
 
-  `<start>..<end>` is a byte range in the source, when one is known. Codes
-  include `canonical.alert`, `canonical.wikilink` and `pdf.image_missing`.
+  The position is there when it is known; the column counts characters. For a
+  problem inside an included Markdown file, the message starts with that file's
+  position, relative to the project root:
+
+  ```text
+  mpc render: warning [include.missing_file]: chapters/intro.md:12:1: cannot include `gone.md`: …
+  ```
+
+  A few warnings about included content, such as a Mermaid diagram that cannot
+  be drawn, have no position. Codes include `canonical.alert`,
+  `canonical.wikilink` and `pdf.image_missing`.
 
 - **Errors** stop the command and nothing is written:
 
   ```text
   mpc render: cannot write .json here (render writes .html, .typ, .pdf or .md; use `mpc core` or `mpc compile` for AST JSON)
   mpc convert: notes.md is not canonical (run `mpc convert --in-place`)
+  mpc render: parse error: invalid frontmatter: line 3: unexpected indentation
   ```
 
 | Exit code | Meaning |

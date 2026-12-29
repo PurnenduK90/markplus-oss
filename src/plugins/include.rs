@@ -71,17 +71,26 @@ use std::path::{Path, PathBuf};
 use crate::expand::{ExpandContext, ExpandError, ExpandOptions, ExpandPlugin};
 use markplus_core::json::SiteAsset;
 use markplus_core::{
-    CsvReadOptions, Diagnostic, extension_to_language, is_known_code_extension,
+    CsvReadOptions, Diagnostic, LineIndex, extension_to_language, is_known_code_extension,
     parse_csv_to_table_ast_str, parse_document_with_mode, parse_json_data_to_ast,
     parse_mermaid_to_fenced_ast,
 };
 use serde_json::{Map, Value, json};
 
 use crate::Plugin;
-use crate::plugins::util::{attr, attr_bool, attr_text, node_name, node_type};
+use crate::plugins::util::{attr, attr_bool, attr_text, node_name, node_range, node_type};
 
 /// Default per-file size limit (8 MiB).
 pub const DEFAULT_MAX_FILE_SIZE: u64 = 8 * 1024 * 1024;
+
+/// Default limit on the files included in one document, counting a file each
+/// time it is included. Nested includes can multiply: without a limit, a few
+/// small files could fill the memory.
+pub const DEFAULT_MAX_INCLUDES: usize = 10_000;
+
+/// Default limit on the size of all included files together (64 MiB), also
+/// counting a file each time.
+pub const DEFAULT_MAX_TOTAL_SIZE: u64 = 64 * 1024 * 1024;
 
 /// Attributes consumed by `include` itself (not copied to generated fences).
 const OWN_ATTRS: &[&str] = &[
@@ -112,6 +121,8 @@ pub struct IncludePlugin {
     strict: bool,
     align_headings: bool,
     max_file_size: u64,
+    max_includes: usize,
+    max_total_size: u64,
 }
 
 impl Default for IncludePlugin {
@@ -121,6 +132,8 @@ impl Default for IncludePlugin {
             strict: false,
             align_headings: true,
             max_file_size: DEFAULT_MAX_FILE_SIZE,
+            max_includes: DEFAULT_MAX_INCLUDES,
+            max_total_size: DEFAULT_MAX_TOTAL_SIZE,
         }
     }
 }
@@ -151,6 +164,19 @@ impl IncludePlugin {
     /// Largest file that may be included, in bytes (default [`DEFAULT_MAX_FILE_SIZE`]).
     pub fn max_file_size(mut self, bytes: u64) -> Self {
         self.max_file_size = bytes;
+        self
+    }
+
+    /// Most files included in one document (default [`DEFAULT_MAX_INCLUDES`]).
+    pub fn max_includes(mut self, files: usize) -> Self {
+        self.max_includes = files;
+        self
+    }
+
+    /// Largest size of all included files together, in bytes (default
+    /// [`DEFAULT_MAX_TOTAL_SIZE`]).
+    pub fn max_total_size(mut self, bytes: u64) -> Self {
+        self.max_total_size = bytes;
         self
     }
 }
@@ -186,6 +212,10 @@ impl ExpandPlugin for IncludePlugin {
             root,
             top_dir,
             chain: Vec::new(),
+            file: None,
+            included: 0,
+            total_size: 0,
+            stopped: false,
         };
         if let Some(src) = ctx.source_path
             && let Ok(canon) = std::fs::canonicalize(src)
@@ -206,6 +236,15 @@ struct Run<'a, 'c> {
     /// included files are rewritten relative to it.
     top_dir: PathBuf,
     chain: Vec<PathBuf>,
+    /// Name and text of the included file whose nodes are being expanded
+    /// (`None` in the main document).
+    file: Option<(String, String)>,
+    /// Files included so far, and their size together.
+    included: usize,
+    total_size: u64,
+    /// A total limit was reached: the remaining includes are left out, with
+    /// one warning for all of them.
+    stopped: bool,
 }
 
 impl Run<'_, '_> {
@@ -263,13 +302,18 @@ impl Run<'_, '_> {
     /// Report an include problem: a warning (directive dropped) or, in
     /// strict mode, an error.
     fn fail(&self, node: &Value, code: &str, message: String) -> Result<Vec<Value>, ExpandError> {
+        let range = node_range(node);
+        // A diagnostic's range is always in the main document.
+        let (message, range) = match (&self.file, range) {
+            (Some((name, text)), Some([start, _])) => {
+                let place = LineIndex::new(text).position(start);
+                (format!("{name}:{place}: {message}"), None)
+            }
+            _ => (message, range),
+        };
         if self.plugin.strict {
             return Err(ExpandError::message(message));
         }
-        let range = node.get("range").and_then(|r| {
-            let a = r.as_array()?;
-            Some([a.first()?.as_u64()? as usize, a.get(1)?.as_u64()? as usize])
-        });
         self.ctx.warn(code, message, range);
         Ok(Vec::new())
     }
@@ -289,6 +333,9 @@ impl Run<'_, '_> {
         dir: &Path,
         opts: &ExpandOptions,
     ) -> Result<Vec<Value>, ExpandError> {
+        if self.stopped {
+            return Ok(Vec::new());
+        }
         let Some(src) = attr_text(node, "src")
             .or_else(|| attr_text(node, "file"))
             .or_else(|| attr_text(node, "path"))
@@ -322,6 +369,17 @@ impl Run<'_, '_> {
                 format!("circular include of `{src}`: {}", names.join(" -> ")),
             );
         }
+        if self.included >= self.plugin.max_includes {
+            self.stopped = true;
+            return self.fail(
+                node,
+                "too_many",
+                format!(
+                    "cannot include `{src}` or anything after it: the document already includes {} files, the limit",
+                    self.included
+                ),
+            );
+        }
         match std::fs::metadata(&canon) {
             Ok(m) if !m.is_file() => {
                 return self.fail(
@@ -347,6 +405,20 @@ impl Run<'_, '_> {
             Ok(c) => c,
             Err(e) => return self.fail(node, "read_error", format!("cannot include `{src}`: {e}")),
         };
+        let size = self.total_size + content.len() as u64;
+        if size > self.plugin.max_total_size {
+            self.stopped = true;
+            return self.fail(
+                node,
+                "too_large",
+                format!(
+                    "cannot include `{src}` or anything after it: the included files would exceed {} bytes together, the limit",
+                    self.plugin.max_total_size
+                ),
+            );
+        }
+        self.total_size = size;
+        self.included += 1;
         let ext = canon
             .extension()
             .and_then(|e| e.to_str())
@@ -432,24 +504,33 @@ impl Run<'_, '_> {
             Ok(o) => o,
             Err(e) => return self.fail(node, "parse_error", format!("cannot parse `{src}`: {e}")),
         };
+        let name = self.display(canon);
+        let lines = LineIndex::new(content);
         for d in out.diagnostics {
+            let place = match d.range {
+                Some([start, _]) => format!("{name}:{}", lines.position(start)),
+                None => name.clone(),
+            };
             self.ctx.report(Diagnostic {
-                message: format!("{src}: {}", d.message),
+                message: format!("{place}: {}", d.message),
                 range: None,
                 ..d
             });
         }
         let mut blocks = out.asset.ast;
-        strip_ranges(&mut blocks);
         let dir = canon.parent().unwrap_or(Path::new("."));
         // Before nested includes expand: their images get their own prefix.
         if let Some(prefix) = relative_dir(&self.top_dir, dir) {
             rebase_images(&mut blocks, &prefix);
         }
         self.chain.push(canon.to_path_buf());
+        let outer = self.file.replace((name, content.to_string()));
         let result = self.expand_doc(&mut blocks, dir, &nested);
+        self.file = outer;
         self.chain.pop();
         result?;
+        // They are positions in the included file, not in the main document.
+        strip_ranges(&mut blocks);
 
         let explicit = attr(node, "shift")
             .and_then(|v| v.as_i64().or_else(|| v.as_str()?.trim().parse().ok()));

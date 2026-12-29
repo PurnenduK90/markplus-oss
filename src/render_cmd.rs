@@ -34,8 +34,8 @@ pub fn run(args: &RenderArgs) -> CmdResult {
     )?;
     let pipeline = args.flags.pipeline()?;
     let doc = pipeline.load(&args.input)?;
-    crate::report_document("render", &doc);
+    crate::report_document("render", &args.input, &doc);
     let (bytes, warnings) = pipeline.render_with_warnings(&doc, format)?;
-    crate::report_diagnostics("render", &warnings);
+    crate::report_diagnostics("render", &args.input, None, &warnings);
     crate::write_output(&args.output, &bytes)
 }

@@ -148,7 +148,7 @@ fn circular_include_is_reported() {
     let err = reg.expand(&mut parsed, &opts).unwrap_err();
     assert!(
         err.to_string()
-            .contains("plugin `include` failed: circular include"),
+            .contains("plugin `include` failed: b.md:3:1: circular include"),
         "{err}"
     );
 }
@@ -228,7 +228,7 @@ fn heading_options_depth_and_nested_diagnostics() {
             .all(|c| c == "include.directive.unclosed"),
         "{diags:?}"
     );
-    assert!(diags[0].message.starts_with("part.md: "));
+    assert!(diags[0].message.starts_with("part.md:3:1: "));
     assert!(diags[0].range.is_none());
 
     // No heading before the directive: no shift.
@@ -251,6 +251,56 @@ fn heading_options_depth_and_nested_diagnostics() {
         .with_max_include_depth(1);
     let (_, diags) = compile_with(":::include {src=d1.md}\n:::\n", &reg, &opts);
     assert_eq!(codes(&diags), ["include.max_depth"]);
+}
+
+#[test]
+fn problems_in_included_files_name_the_file_and_line() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    write(d, "main.md", "# M\n\n:::include {src=sub/a.md}\n:::\n");
+    write(
+        d,
+        "sub/a.md",
+        "---\ntitle: A\n---\nText\n\n:::include {src=b.md}\n:::\n\n:::include {src=gone1.md}\n:::\n",
+    );
+    write(d, "sub/b.md", ":::include {src=gone2.md}\n:::\n");
+    let (asset, diags) = compile_file(d, "main.md");
+    let messages: Vec<&str> = diags.iter().map(|d| d.message.as_str()).collect();
+    assert_eq!(messages.len(), 2, "{messages:?}");
+    assert!(messages[0].starts_with("sub/b.md:1:1: cannot include `gone2.md`"));
+    // Back in `a.md`, with its frontmatter counted.
+    assert!(messages[1].starts_with("sub/a.md:9:1: cannot include `gone1.md`"));
+    assert!(diags.iter().all(|d| d.range.is_none()));
+    assert!(asset.ast[1].get("range").is_none());
+}
+
+#[test]
+fn multiplying_includes_stop_at_the_total_limits() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = tmp.path();
+    // Every file includes the next one ten times: 10^12 copies without a limit.
+    let ten = |next: usize| format!(":::include {{src=f{next}.md}}\n:::\n\n").repeat(10);
+    for i in 1..12 {
+        write(d, &format!("f{i}.md"), &format!("x\n\n{}", ten(i + 1)));
+    }
+    write(d, "f12.md", "last\n");
+    let src = format!("{}After\n", ten(1));
+    let opts = ExpandOptions::new().with_root_dir(d);
+    let run = |plugin| compile_with(&src, &ExpandRegistry::new().with(plugin), &opts);
+
+    let (asset, diags) = run(IncludePlugin::new().max_includes(100));
+    assert_eq!(codes(&diags), ["include.too_many"], "one warning for all");
+    assert!(diags[0].message.contains("includes 100 files"), "{diags:?}");
+    // One block per included file, and the document's own last line.
+    assert_eq!(asset.ast.len(), 101);
+
+    let (asset, diags) = run(IncludePlugin::new().max_total_size(3000));
+    assert_eq!(codes(&diags), ["include.too_large"]);
+    assert!(asset.ast.len() > 5 && asset.ast.len() < 1000);
+
+    // The defaults stop it too.
+    let (_, diags) = run(IncludePlugin::new());
+    assert_eq!(codes(&diags), ["include.too_many"]);
 }
 
 #[test]

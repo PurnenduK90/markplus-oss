@@ -5,13 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.1.0] - Unreleased
+## [2.1.0] - 2026-12-29
 
 The steps are now separate: `markplus_core` parses, `markplus` expands, `markplus_render` renders. This breaks Rust code with its own core plugins or that uses the built-in ones by name. The documents that `mpc` writes are unchanged.
 
 ### Added
 - **`markplus::expand`**, the interface for plugins that change the document between parsing and rendering. It was part of `markplus_core` before.
 - **`Plugin`** holds the expand and render parts of one plugin under one name: `Plugin::new("toc").expand(…).render(…)`. `PipelineOptions::with_plugin` adds it, `Pipeline::plugins` lists the plugins in use, and `plugins::default_plugins` returns the built-in ones. Each built-in plugin has its own function, such as `plugins::toc::plugin()`.
+- `include` stops after 10,000 files or 64 MiB in one document, with one warning. Before, a few small files that include each other many times could fill the memory. `IncludePlugin::max_includes` and `max_total_size` change the limits.
+- `Document::source` and `Document::line_index`, to find the line and column of a warning.
 
 ### Changed
 - "Core plugins" are now called expand plugins:
@@ -32,6 +34,7 @@ The steps are now separate: `markplus_core` parses, `markplus` expands, `markplu
 
 - A plugin with the name of a built-in one now replaces all of its parts. To replace only one part, give the plugin another name.
 - `mpc plugins list` shows one list of plugins, with their parts.
+- Warnings of `mpc` say where the problem is, as `notes.md:12:1`, instead of a byte range. For a problem in an included Markdown file, the message names that file and the line in it.
 - A failing plugin is the new error `Error::Expand`, no longer `Error::Parse`.
 - Needs `markplus_core` 2.1.
 

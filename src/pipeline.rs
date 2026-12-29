@@ -9,7 +9,9 @@ use std::sync::Arc;
 use crate::Plugin;
 use crate::expand::{ExpandError, ExpandOptions, ExpandRegistry};
 use markplus_core::json::SiteAsset;
-use markplus_core::{CompileError, Diagnostic, NormalizeOptions, ParseMode, ParseOutput};
+use markplus_core::{
+    CompileError, Diagnostic, LineIndex, NormalizeOptions, ParseMode, ParseOutput,
+};
 use markplus_render::{RenderEngine, RenderError, Target};
 use serde_json::{Map, Value};
 
@@ -306,6 +308,8 @@ pub struct Document {
     /// Directory of the source file (set by [`Pipeline::parse_file`] and
     /// [`Pipeline::load`]). PDF output reads relative image paths from here.
     pub base_dir: Option<PathBuf>,
+    /// The Markdown it was parsed from (`None` for AST JSON).
+    pub source: Option<String>,
 }
 
 impl Document {
@@ -317,6 +321,7 @@ impl Document {
             asset: serde_json::from_value(value)?,
             diagnostics: Vec::new(),
             base_dir: None,
+            source: None,
         })
     }
 
@@ -324,6 +329,19 @@ impl Document {
     pub fn with_base_dir(mut self, dir: impl Into<PathBuf>) -> Self {
         self.base_dir = Some(dir.into());
         self
+    }
+
+    /// Finds the line and column of a [`Diagnostic::range`] or an AST
+    /// `range` in [`source`](Self::source).
+    ///
+    /// ```
+    /// let doc = markplus::Pipeline::new()?.parse("---\ntitle: T\n---\n:::note\n")?;
+    /// let [start, _] = doc.diagnostics[0].range.unwrap();
+    /// assert_eq!(doc.line_index().unwrap().position(start).line, 4);
+    /// # Ok::<(), markplus::Error>(())
+    /// ```
+    pub fn line_index(&self) -> Option<LineIndex<'_>> {
+        self.source.as_deref().map(LineIndex::new)
     }
 
     /// Compact AST JSON.
@@ -492,6 +510,7 @@ impl Pipeline {
             asset,
             diagnostics,
             base_dir: None,
+            source: Some(markdown.to_string()),
         })
     }
 

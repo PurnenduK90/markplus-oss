@@ -83,7 +83,7 @@ Order matters for expand plugins: `include` must come before the plugins that re
 The library builds for `wasm32-unknown-unknown`:
 
 ```toml
-markplus = { version = "2", default-features = false }
+markplus = { version = "2.1", default-features = false }
 ```
 
 All plugins are there except `include`, which reads files. The built-in Mermaid and WaveDrom renderers are native only, so diagrams are written as escaped source, for a script on the page to draw.
@@ -302,9 +302,17 @@ graph LR
 - **Images** in included Markdown are written relative to their own file. Their relative `src` is rewritten relative to the top-level document's directory (`chapters/one.md` with `![](fig.png)` becomes `chapters/fig.png`), so HTML and PDF output find them. URLs, absolute paths, `#…`, `data:` and wikilink images are left as they are.
 - **Headings** of an included Markdown file are shifted so that its top level sits one below the last heading before the directive in the including document, capped to `1..=6`. If no heading precedes the directive, nothing shifts. `shift=N` sets the shift and `align=false` disables it (globally: `IncludePlugin::align_headings(false)`).
 - **Errors** produce a warning `include.<code>` and remove the directive. With `IncludePlugin::strict(true)` they fail the compile instead.
-  - Codes: `missing_src`, `missing_file`, `outside_root`, `circular`, `max_depth`, `too_large`, `read_error`, `parse_error`, `yaml_fallback`.
-  - Parser warnings inside included Markdown are reported as `include.<code>`, with the file name in the message.
+  - Codes: `missing_src`, `missing_file`, `outside_root`, `circular`, `max_depth`, `too_many`, `too_large`, `read_error`, `parse_error`, `yaml_fallback`.
+  - Parser warnings inside included Markdown are reported as `include.<code>`, with `file:line:column` in the message.
   - A circular include names the whole chain: `a.md -> b.md -> a.md`.
+- **Limits** for each document. In Rust, `IncludePlugin` and `ExpandOptions` can change them:
+
+  | Limit | Default | Beyond it |
+  |---|---|---|
+  | Levels of nested includes | 16 | that include is left out (`max_depth`) |
+  | Size of one file | 8 MiB | that include is left out (`too_large`) |
+  | Included files, counted each time | 10,000 | all further includes are left out (`too_many`) |
+  | Size of all included files, counted each time | 64 MiB | all further includes are left out (`too_large`) |
 
 ## Security notes
 
@@ -319,8 +327,7 @@ graph LR
 - **Mermaid and WaveDrom SVG** is inlined only if it passes a conservative check: it must start with `<svg`/`<?xml` and contain no `<script`, `<foreignObject`, `<iframe`/`<object`/`<embed`, no `on*=` attributes and no `javascript:`/`vbscript:`/`data:text/html`. Otherwise the escaped source is emitted instead. `data.svg` from an untrusted AST is treated as untrusted.
 - **include sandbox.**
   - Every path is resolved with `canonicalize` (which follows `..` and symlinks) and must stay inside the root: `IncludePlugin::with_root`, else `ExpandOptions::root_dir`, else the top-level document's directory.
-  - Files are size-limited (`max_file_size`, 8 MiB by default).
-  - The include depth is bounded by `ExpandOptions::max_include_depth`.
+  - The depth, the number and the size of included files are [limited](#include), so a few small files that include each other many times cannot fill the memory.
   - Diagnostics name paths relative to the root, not absolute paths.
 - **Assets** are static strings compiled into MarkPlus: small CSS, one tabs script, and Typst `#let` helpers prefixed `mp-`.
 

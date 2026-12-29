@@ -242,8 +242,8 @@ impl ExpandPlugin for WordCountPlugin {
   The render part reads them back (`node["data"]`), and theme templates get
   `plugin_data`.
 - **Warnings:** `ctx.warn(code, message, range)` gets the plugin name as a
-  prefix (`word-count.details_without_summary`). Use the node's `range` so
-  editors can point at it. Warnings never stop the document.
+  prefix (`word-count.details_without_summary`). Pass the node's `range`, and
+  `mpc` prints the line. Nodes from an included file have no `range`. Warnings never stop the document.
 - **Errors:** return `Err(ExpandError::message(…))` only for a hard failure.
   Plugins run atomically: if one returns an error or leaves an invalid AST,
   the document is left as it was before that run and parsing fails.

@@ -49,7 +49,7 @@ pub fn run(args: &ConvertArgs) -> CmdResult {
     let options = NormalizeOptions::default().with_wikilink_ext(&args.wikilink_ext);
     let pipeline = Pipeline::with_options(markplus::PipelineOptions::new().with_plugins(false))?;
     let (canonical, diagnostics) = pipeline.convert_with(&source, &options)?;
-    crate::report_diagnostics("convert", &diagnostics);
+    crate::report_diagnostics("convert", &args.file, Some(&source), &diagnostics);
 
     let unchanged = canonical == source;
     if args.check {

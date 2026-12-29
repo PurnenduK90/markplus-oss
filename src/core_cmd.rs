@@ -58,7 +58,7 @@ pub fn run(args: &CoreArgs) -> CmdResult {
     }
     let pipeline = Pipeline::with_options(options)?;
     let doc = pipeline.parse_file(&args.file)?;
-    crate::report_document("core", &doc);
+    crate::report_document("core", &args.file, &doc);
     if args.strict && !doc.diagnostics.is_empty() {
         return Err(Failure::Message(format!(
             "{} warning(s) in strict mode",

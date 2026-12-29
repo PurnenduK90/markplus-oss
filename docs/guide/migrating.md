@@ -40,7 +40,7 @@ tag with a `class` or other attributes) is **kept** and reported. If one tag
 inside a `<div>` or `<details>` has no equivalent, the whole element is kept:
 
 ```text
-mpc convert: warning [normalize.html_kept] at 120..158: …
+mpc convert: warning [normalize.html_kept] at notes.md:9:1: …
 ```
 
 MarkPlus does not support HTML in documents. Kept HTML shows up as plain text
